@@ -1,0 +1,33 @@
+name: Inspect Texel source archive
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: macos-15
+    steps:
+      - name: Download official Texel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" \
+            --output "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/Texel-1.0.5-source.tar.gz" | shasum -a 256 --check
+      - name: Inspect archive layout and build configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "=== Archive top-level entries ==="
+          tar -tzf "$ARCHIVE" | awk -F/ 'NF {print $1}' | sort -u | head -80
+          mkdir -p "$RUNNER_TEMP/texel-source"
+          tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP/texel-source"
+          echo "=== Project/build files ==="
+          find "$RUNNER_TEMP/texel-source" -maxdepth 4 \( -name project.yml -o -name '*.xcodeproj' -o -name '*.xcworkspace' -o -path '*/Tools/*.sh' -o -name Package.swift \) -print | sort | head -200
+          echo "=== XcodeGen availability ==="
+          if command -v xcodegen >/dev/null 2>&1; then xcodegen --version; else echo "xcodegen not preinstalled"; fi
