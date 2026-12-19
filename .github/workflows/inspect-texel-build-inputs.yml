@@ -1,0 +1,65 @@
+name: Inspect Texel build inputs
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/inspect-texel-build-inputs.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: macos-15
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Download and verify Texel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" -o "$RUNNER_TEMP/texel.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/texel.tar.gz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/texel-src"
+          tar -xzf "$RUNNER_TEMP/texel.tar.gz" -C "$RUNNER_TEMP/texel-src"
+          ROOT="$(find "$RUNNER_TEMP/texel-src" -maxdepth 2 -name Texel.xcodeproj -type d -print -quit | xargs dirname)"
+          echo "TEXEL_ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "Source root: $ROOT"
+
+      - name: Inspect project framework references
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          echo "=== Missing or referenced XCFrameworks ==="
+          grep -RhoE '([A-Za-z0-9_.+-]+)\.xcframework' Texel.xcodeproj project.yml 2>/dev/null | sort -u || true
+          echo "=== Framework references in project ==="
+          grep -nE 'xcframework|XCFramework|Cores/' Texel.xcodeproj/project.pbxproj | head -250 || true
+          echo "=== project.yml ==="
+          if [ -f project.yml ]; then sed -n '1,260p' project.yml; else echo "No project.yml"; fi
+
+      - name: Inspect build scripts and prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          for f in Tools/build_core_*.sh Tools/build_archive_reader.sh Tools/run.sh; do
+            [ -f "$f" ] || continue
+            echo
+            echo "===== $f ====="
+            sed -n '1,260p' "$f"
+          done
+          echo
+          echo "=== References to xcframeworks, downloads, submodules and output paths ==="
+          grep -RInE 'xcframework|git clone|submodule|curl |wget |Cores/|xcodebuild|cmake|meson|make ' Tools 2>/dev/null | head -500 || true
+
+      - name: Test whether upstream Git repository is reachable
+        shell: bash
+        run: |
+          set +e
+          git ls-remote "https://git.intrapixel.com/texel/Texel.git" HEAD
+          STATUS=$?
+          echo "git_ls_remote_exit=$STATUS"
+          exit 0
