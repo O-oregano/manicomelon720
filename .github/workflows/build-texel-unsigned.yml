@@ -1,0 +1,56 @@
+name: Build Texel unsigned (diagnostic)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-unsigned:
+    runs-on: macos-15
+    steps:
+      - name: Download and verify Texel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" \
+            --output "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/Texel-1.0.5-source.tar.gz" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/texel-source"
+          tar -xzf "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz" -C "$RUNNER_TEMP/texel-source"
+          echo "TEXEL_ROOT=$RUNNER_TEMP/texel-source/Texel-1.0.5" >> "$GITHUB_ENV"
+      - name: Inspect project configuration and included files
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== project.yml ==="
+          cat "$TEXEL_ROOT/project.yml"
+          echo
+          echo "=== source tree ==="
+          find "$TEXEL_ROOT" -maxdepth 4 -type f | sed "s|$TEXEL_ROOT/||" | sort | head -600
+          echo
+          echo "=== project references to binary/core assets ==="
+          grep -RniE 'xcframework|framework|\.a|\.dylib|Core|core|binaryTarget|package' "$TEXEL_ROOT/project.yml" "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" | head -250 || true
+      - name: Build unsigned iOS archive
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project "$TEXEL_ROOT/Texel.xcodeproj" \
+            -scheme Texel \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/manicomelon720.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild-archive.log"
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-unsigned-build-diagnostics
+          path: |
+            ${{ runner.temp }}/xcodebuild-archive.log
+            ${{ runner.temp }}/manicomelon720.xcarchive
+          if-no-files-found: warn
