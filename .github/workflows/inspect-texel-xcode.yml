@@ -1,0 +1,56 @@
+name: Inspect Texel Xcode project
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-xcode:
+    runs-on: macos-15
+    steps:
+      - name: Download and verify Texel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" \
+            --output "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/Texel-1.0.5-source.tar.gz" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/texel-source"
+          tar -xzf "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz" -C "$RUNNER_TEMP/texel-source"
+          echo "TEXEL_ROOT=$RUNNER_TEMP/texel-source/Texel-1.0.5" >> "$GITHUB_ENV"
+      - name: Inspect Xcode project and settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="$RUNNER_TEMP/texel-inspection.txt"
+          {
+            echo "=== Xcode version ==="
+            xcodebuild -version
+            echo
+            echo "=== Project schemes and targets ==="
+            xcodebuild -list -project "$TEXEL_ROOT/Texel.xcodeproj"
+            echo
+            echo "=== Project settings: identifiers and deployment ==="
+            grep -nE 'PRODUCT_BUNDLE_IDENTIFIER|IPHONEOS_DEPLOYMENT_TARGET|DEVELOPMENT_TEAM|CODE_SIGN_ENTITLEMENTS|INFOPLIST|SWIFT_VERSION|PRODUCT_NAME' "$TEXEL_ROOT/project.yml" || true
+            echo
+            echo "=== Xcode project build configurations ==="
+            xcodebuild -showBuildSettings -project "$TEXEL_ROOT/Texel.xcodeproj" 2>/dev/null | grep -E '^[[:space:]]+(PRODUCT_BUNDLE_IDENTIFIER|IPHONEOS_DEPLOYMENT_TARGET|DEVELOPMENT_TEAM|CODE_SIGN_ENTITLEMENTS|PRODUCT_NAME) =' | sort -u || true
+            echo
+            echo "=== Top-level source tree ==="
+            find "$TEXEL_ROOT" -maxdepth 2 -type f | sed "s|$TEXEL_ROOT/||" | sort | head -250
+            echo
+            echo "=== Git/submodule metadata in source archive ==="
+            find "$TEXEL_ROOT" -maxdepth 2 \( -name .gitmodules -o -name .git \) -print
+          } | tee "$REPORT"
+          mkdir -p "$RUNNER_TEMP/texel-report"
+          cp "$REPORT" "$RUNNER_TEMP/texel-report/inspection.txt"
+          cp "$TEXEL_ROOT/project.yml" "$RUNNER_TEMP/texel-report/project.yml"
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-xcode-inspection
+          path: ${{ runner.temp }}/texel-report/
+          if-no-files-found: error
