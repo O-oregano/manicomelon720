@@ -1,0 +1,82 @@
+name: Map Texel frameworks
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/map-texel-frameworks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  map:
+    runs-on: macos-15
+    steps:
+      - name: Download and verify Texel 1.0.5 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 \
+            https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz \
+            -o "$RUNNER_TEMP/texel.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/texel.tar.gz" | shasum -a 256 -c
+          mkdir -p "$RUNNER_TEMP/texel"
+          tar -xzf "$RUNNER_TEMP/texel.tar.gz" -C "$RUNNER_TEMP/texel"
+          echo "TEXEL_ROOT=$(find "$RUNNER_TEMP/texel" -name Texel.xcodeproj -type d -print -quit | xargs dirname)" >> "$GITHUB_ENV"
+
+      - name: Build framework-to-script inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, pathlib
+          root = pathlib.Path(os.environ["TEXEL_ROOT"])
+          out = pathlib.Path("texel-framework-map.md")
+          files = [root / "project.yml", root / "Texel.xcodeproj/project.pbxproj"]
+          project_text = ""
+          for p in files:
+              if p.exists():
+                  project_text += "\\n" + p.read_text(errors="replace")
+          refs = sorted(set(re.findall(r"[A-Za-z0-9_+.-]+\\.xcframework", project_text)))
+          scripts = sorted((root / "Tools").glob("*.sh"))
+          rows = []
+          rows.append("# Texel 1.0.5 — framework inventory")
+          rows.append("")
+          rows.append("Generated from the verified official source archive. This is an inspection report, not a build.")
+          rows.append("")
+          rows.append(f"## Framework references ({len(refs)})")
+          for name in refs:
+              hits = []
+              for script in scripts:
+                  lines = script.read_text(errors="replace").splitlines()
+                  for n, line in enumerate(lines, 1):
+                      if name.lower() in line.lower():
+                          hits.append(f"{script.name}:{n}: {line.strip()}")
+              rows.append(f"### {name}")
+              if hits:
+                  rows.extend(f"- `{h}`" for h in hits)
+              else:
+                  rows.append("- No literal filename match in Tools/*.sh; inspect project generation/build phases.")
+          rows.append("")
+          rows.append(f"## Build scripts ({len(scripts)})")
+          for script in scripts:
+              lines = script.read_text(errors="replace").splitlines()
+              rows.append(f"### {script.name}")
+              rows.append("```bash")
+              rows.extend(lines[:100])
+              if len(lines) > 100:
+                  rows.append(f"# ... {len(lines)-100} more lines omitted")
+              rows.append("```")
+              rows.append("")
+          out.write_text("\\n".join(rows))
+          print(f"Wrote {out} ({len(refs)} framework references, {len(scripts)} scripts)")
+          PY
+
+      - name: Upload inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-framework-map
+          path: texel-framework-map.md
+          if-no-files-found: error
+          retention-days: 14
