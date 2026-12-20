@@ -91,6 +91,26 @@ jobs:
           echo "::endgroup::"
           echo "Archive SHA256:"
           shasum -a 256 "$ZIP"
+      - name: Prepare the exact MeloNX revision required by Texel
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED="13700519f3abc4e6d7ed8a065b118b2cc59bcd67"
+          test -d "$MELOX_ROOT/.git" || { echo "::error::Drive archive has no Git metadata"; exit 1; }
+          echo "Drive archive HEAD: $(git -C "$MELOX_ROOT" rev-parse HEAD)"
+          if ! git -C "$MELOX_ROOT" cat-file -e "$EXPECTED^{commit}" 2>/dev/null; then
+            echo "::error::The Drive archive does not contain Texel's pinned MeloNX commit $EXPECTED."
+            echo "Available commit: $(git -C "$MELOX_ROOT" rev-parse HEAD)"
+            echo "No build was attempted; an exact source snapshot is required."
+            exit 1
+          fi
+          git -C "$MELOX_ROOT" checkout --detach "$EXPECTED"
+          mkdir -p "$TEXEL_ROOT/Vendor"
+          rm -rf "$TEXEL_ROOT/Vendor/MeloNX"
+          ditto "$MELOX_ROOT" "$TEXEL_ROOT/Vendor/MeloNX"
+          test "$(git -C "$TEXEL_ROOT/Vendor/MeloNX" rev-parse HEAD)" = "$EXPECTED"
+          echo "Verified exact Texel MeloNX revision: $EXPECTED"
+
       - name: Build TexelSwitch and FFmpeg frameworks using official Texel script
         shell: bash
         env:
