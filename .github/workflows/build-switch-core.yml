@@ -52,6 +52,16 @@ jobs:
           dotnet workload install mobile-librarybuilder
           dotnet workload list
 
+      - name: Configure accessible MeloNX source mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Texel 1.0.5's helper references a source host returning HTTP 403.
+          # Rewrite only that repository URL; leave Texel's build scripts unchanged.
+          git config --global url."https://git.aocro.com/mirrors/MeloNX.git".insteadOf "https://starforgejo.dev/projects/MeloNX.git"
+          git ls-remote https://git.aocro.com/mirrors/MeloNX.git HEAD
+          git config --global --get-regexp '^url\\.'
+
       - name: Build TexelSwitch and FFmpeg frameworks using official Texel script
         shell: bash
         env:
