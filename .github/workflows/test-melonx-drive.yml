@@ -1,0 +1,38 @@
+name: Test MeloNX Google Drive source
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/test-melonx-drive.yml"
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  inspect-drive:
+    runs-on: macos-15
+    steps:
+      - name: Install Google Drive downloader
+        run: python3 -m pip install --user gdown
+
+      - name: Download shared folder
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/melonx-drive"
+          python3 -m gdown --folder "https://drive.google.com/drive/folders/1pmIIF50HVDAl_4IzMwFtGFYULqpZfPuP" -O "$RUNNER_TEMP/melonx-drive" --remaining-ok
+          echo "Downloaded files:"
+          find "$RUNNER_TEMP/melonx-drive" -maxdepth 4 -type f -print
+          echo "Total size:"
+          du -sh "$RUNNER_TEMP/melonx-drive"
+          echo "Archive inspection:"
+          find "$RUNNER_TEMP/melonx-drive" -type f \( -iname '*.zip' -o -iname '*.tar' -o -iname '*.tar.gz' -o -iname '*.tgz' \) -print0 | while IFS= read -r -d '' f; do
+            echo "---- $f"
+            file "$f"
+            case "$f" in
+              *.zip) unzip -t "$f" | tail -n 3 ;;
+              *.tar|*.tar.gz|*.tgz) tar -tf "$f" | head -n 30 ;;
+            esac
+          done
