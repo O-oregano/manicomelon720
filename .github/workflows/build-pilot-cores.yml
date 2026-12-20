@@ -1,0 +1,102 @@
+name: Build pilot cores (TexelArchive + mGBA)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manicomelon720-pilot-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-pilot:
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+      - name: Download and verify Texel 1.0.5 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" \
+            --output "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/Texel-1.0.5-source.tar.gz" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/texel-source"
+          tar -xzf "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz" -C "$RUNNER_TEMP/texel-source"
+          ROOT="$(find "$RUNNER_TEMP/texel-source" -maxdepth 2 -name Texel.xcodeproj -type d -print -quit | xargs dirname)"
+          test -n "$ROOT" && test -d "$ROOT/Tools"
+          echo "TEXEL_ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "Texel source root: $ROOT"
+
+      - name: Select Xcode and inspect toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          cmake --version
+          git --version
+          uname -m
+
+      - name: Install Go 1.27
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: '**/go.sum'
+
+      - name: Build TexelArchive XCFramework
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          go version
+          test -f Tools/archive-reader/go.mod
+          bash Tools/build_archive_reader.sh
+          test -d Cores/TexelArchive.xcframework
+
+      - name: Build mGBA XCFramework
+        shell: bash
+        env:
+          JOBS: '6'
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          cmake --version
+          bash Tools/build_core_mgba.sh
+          test -d Cores/mgba_libretro.xcframework
+
+      - name: Validate XCFramework metadata and slices
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          for framework in Cores/TexelArchive.xcframework Cores/mgba_libretro.xcframework; do
+            echo "===== $framework ====="
+            test -f "$framework/Info.plist"
+            plutil -lint "$framework/Info.plist"
+            plutil -p "$framework/Info.plist"
+            find "$framework" -maxdepth 3 -type f | sort | head -80
+          done
+          echo "=== Architectures: mGBA device ==="
+          find Cores/mgba_libretro.xcframework -path '*ios-arm64*' -type f -name mgba_libretro -exec lipo -info {} \;
+          echo "=== Architectures: mGBA simulator ==="
+          find Cores/mgba_libretro.xcframework -path '*simulator*' -type f -name mgba_libretro -exec lipo -info {} \;
+          echo "=== Archive reader libraries ==="
+          find Cores/TexelArchive.xcframework -name '*.a' -exec lipo -info {} \;
+
+      - name: Upload pilot frameworks and build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manicomelon720-pilot-cores
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            \${{ runner.temp }}/texel-source/Texel-1.0.5/Cores/TexelArchive.xcframework
+            \${{ runner.temp }}/texel-source/Texel-1.0.5/Cores/mgba_libretro.xcframework
+            \${{ runner.temp }}/texel-source/Texel-1.0.5/Vendor/build-mgba/*.log
+            \${{ runner.temp }}/Texel-1.0.5-source.tar.gz
