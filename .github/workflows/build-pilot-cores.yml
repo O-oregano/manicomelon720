@@ -2,6 +2,9 @@ name: Build pilot cores (TexelArchive + mGBA)
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-pilot-cores.yml'
 
 permissions:
   contents: read
