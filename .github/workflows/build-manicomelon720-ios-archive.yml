@@ -126,6 +126,20 @@ jobs:
           echo "Prepared app icon catalog: $TARGET"
           cat "$TARGET/Contents.json"
 
+      - name: Diagnose Pack core data build phase
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT="$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj"
+          echo "=== Pack core data PBX build phase ==="
+          grep -n -B 8 -A 55 '46FC513C1BBB0ABB54CCB3AD' "$PROJECT" || true
+          echo "=== Relevant source/resource directories ==="
+          for path in "$TEXEL_ROOT/Cores" "$TEXEL_ROOT/Cores/include" "$TEXEL_ROOT/Texel/Resources" "$TEXEL_ROOT/Tools"; do
+            if [[ -e "$path" ]]; then echo "PRESENT $path"; else echo "MISSING $path"; fi
+          done
+          echo "=== Core data directory candidates ==="
+          find "$TEXEL_ROOT" -maxdepth 4 -type d \( -iname '*core*data*' -o -iname '*data*core*' -o -iname 'Cores' \) -print | sort | head -200
+
       - name: Verify Xcode toolchain
         shell: bash
         run: |
