@@ -177,41 +177,33 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild-archive.log"
 
-      - name: Export unsigned IPA for AltStore
+      - name: Package unsigned IPA from archive for AltStore
         shell: bash
         run: |
           set -euo pipefail
-          OPTIONS="$RUNNER_TEMP/ExportOptions.plist"
-          EXPORT_DIR="$RUNNER_TEMP/ipa-export"
-          cat > "$OPTIONS" <<'PLIST'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key><string>development</string>
-            <key>signingStyle</key><string>manual</string>
-            <key>signingCertificate</key><string>-</string>
-            <key>stripSwiftSymbols</key><true/>
-            <key>compileBitcode</key><false/>
-          </dict>
-          </plist>
-          PLIST
-          plutil -lint "$OPTIONS"
-          mkdir -p "$EXPORT_DIR"
-          xcodebuild -exportArchive \\
-            -archivePath "$RUNNER_TEMP/manicomelon720.xcarchive" \\
-            -exportPath "$EXPORT_DIR" \\
-            -exportOptionsPlist "$OPTIONS" \\
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/xcodebuild-export.log"
-          IPA="$(find "$EXPORT_DIR" -maxdepth 1 -type f -name '*.ipa' -print -quit)"
-          test -n "$IPA"
-          echo "Generated IPA: $IPA"
-          ditto -x -k "$IPA" "$RUNNER_TEMP/ipa-inspection"
-          APP="$RUNNER_TEMP/ipa-inspection/Payload/Texel.app"
+          ARCHIVE="$RUNNER_TEMP/manicomelon720.xcarchive"
+          APP="$ARCHIVE/Products/Applications/Texel.app"
+          STAGE="$RUNNER_TEMP/ipa-stage"
+          IPA="$RUNNER_TEMP/manicomelon720-unsigned.ipa"
           test -d "$APP"
-          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
-          echo "IPA_VALIDATED=$IPA" >> "$GITHUB_ENV"
+          rm -rf "$STAGE" "$IPA"
+          mkdir -p "$STAGE/Payload"
+          ditto "$APP" "$STAGE/Payload/Texel.app"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$STAGE/Payload/Texel.app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$STAGE/Payload/Texel.app/Info.plist"
+          (cd "$STAGE" && /usr/bin/zip -qry "$IPA" Payload)
+          test -s "$IPA"
+          /usr/bin/unzip -t "$IPA"
+          /usr/bin/unzip -Z1 "$IPA" | grep -q '^Payload/Texel.app/Info.plist$'
+          echo "Unsigned IPA created and structurally validated: $IPA"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: manicomelon720-unsigned-ipa
+          path: ${{ runner.temp }}/manicomelon720-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Capture generated Pack core data shell script
         if: always()
@@ -233,8 +225,6 @@ jobs:
           path: |
             ${{ runner.temp }}/manicomelon720.xcarchive
             ${{ runner.temp }}/xcodebuild-archive.log
-            ${{ runner.temp }}/xcodebuild-export.log
-            ${{ runner.temp }}/ipa-export/*.ipa
             ${{ runner.temp }}/playjs-diagnostics.txt
             ${{ runner.temp }}/assembled/FRAMEWORK-ASSEMBLY-REPORT.txt
           if-no-files-found: warn
