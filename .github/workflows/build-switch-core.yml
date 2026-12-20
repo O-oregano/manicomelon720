@@ -67,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           for FW in TexelSwitch libavcodec libavutil libswresample; do
-            python3 - "Cores/$FW.xcframework/Info.plist" <<'PY'
+            python3 - "$TEXEL_ROOT/Cores/$FW.xcframework/Info.plist" <<'PY'
           import plistlib, sys
           p = plistlib.load(open(sys.argv[1], "rb"))
           libs = p.get("AvailableLibraries", [])
