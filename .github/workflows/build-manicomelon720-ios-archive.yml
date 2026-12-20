@@ -155,26 +155,6 @@ jobs:
           echo "=== Core data directory candidates ==="
           find "$TEXEL_ROOT" -maxdepth 4 -type d \( -iname '*core*data*' -o -iname '*data*core*' -o -iname 'Cores' \) -print | sort | head -200
 
-      - name: Extract Pack core data script
-        shell: bash
-        run: |
-          set -euo pipefail
-          PROJECT="$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj"
-          python3 - "$PROJECT" <<'PY'
-          import pathlib, sys
-          lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
-          token = "46FC513C1BBB0ABB54CCB3AD"
-          starts = [i for i, line in enumerate(lines) if token in line and "Pack core data" in line]
-          if len(starts) != 1:
-              raise SystemExit(f"Expected one Pack core data phase definition, found {len(starts)}")
-          start = starts[0]
-          print(f"=== Pack core data phase at line {start+1} ===")
-          for i in range(start, min(start+100, len(lines))):
-              print(f"{i+1}: {lines[i]}")
-              if i > start and lines[i].strip() == "};":
-                  break
-          PY
-
       - name: Verify Xcode toolchain
         shell: bash
         run: |
