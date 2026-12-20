@@ -51,14 +51,14 @@ jobs:
           dotnet workload install mobile-librarybuilder
           dotnet workload list
 
-      - name: Configure official MeloNX source mirror
+      - name: Configure verified MeloNX source mirror
         shell: bash
         run: |
           set -euo pipefail
-          # The Ryujinx host redirects this repository to its StarForgejo project URL.
-          # Test the exact project URL without adding a .git suffix.
-          git ls-remote https://starforgejo.dev/projects/MeloNX HEAD
-          git config --global url."https://starforgejo.dev/projects/MeloNX".insteadOf "https://starforgejo.dev/projects/MeloNX.git"
+          # Public Forgejo mirror of the MeloNX upstream; repository path is case-sensitive.
+          MIRROR="https://git.aocro.com/mirrors/MeloNX.git"
+          git ls-remote "$MIRROR" HEAD
+          git config --global url."${MIRROR}".insteadOf "https://git.ryujinx.app/melonx/emu.git"
           git config --global --get-regexp '^url\\.'
 
       - name: Build TexelSwitch and FFmpeg frameworks using official Texel script
