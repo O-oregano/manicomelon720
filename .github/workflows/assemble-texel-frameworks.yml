@@ -185,11 +185,17 @@ jobs:
           find "$TEXEL_ROOT/Cores" -maxdepth 1 -type d -name '*.xcframework' -print | sort
 
           echo "=== Framework references still missing from Texel project ==="
-          grep -oE 'path = Cores/[^;]+\\.xcframework;' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" \
-            | sed -E 's/^path = Cores\\///; s/;$//' | sort -u \
-            | while IFS= read -r name; do
-                if [[ ! -d "$TEXEL_ROOT/Cores/$name" ]]; then echo "MISSING $name"; fi
-              done | tee "$RUNNER_TEMP/missing-frameworks.txt"
+          python3 - "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" "$TEXEL_ROOT/Cores" "$RUNNER_TEMP/missing-frameworks.txt" <<'PY'
+          import pathlib, re, sys
+          project = pathlib.Path(sys.argv[1]).read_text()
+          cores = pathlib.Path(sys.argv[2])
+          report = pathlib.Path(sys.argv[3])
+          names = sorted(set(re.findall(r'path = Cores/([^;]+\\.xcframework);', project)))
+          missing = [name for name in names if not (cores / name).is_dir()]
+          for name in names:
+              print(("MISSING " if name in missing else "FOUND ") + name)
+          report.write_text("\\n".join(missing) + ("\\n" if missing else ""))
+          PY
 
           if [[ -s "$RUNNER_TEMP/missing-frameworks.txt" ]]; then
             echo "::error::Texel project references frameworks that are still missing."
