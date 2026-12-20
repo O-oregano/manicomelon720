@@ -79,5 +79,6 @@ jobs:
             ${{ runner.temp }}/texel-source/**/Cores/${{ matrix.framework }}
             ${{ runner.temp }}/texel-source/**/Cores/ppsspp_assets
             ${{ runner.temp }}/texel-source/**/Cores/dolphin_assets
+            ${{ runner.temp }}/texel-source/**/Cores/playjs
           if-no-files-found: error
           retention-days: 14
