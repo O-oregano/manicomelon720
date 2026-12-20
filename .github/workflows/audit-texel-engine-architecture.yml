@@ -26,9 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           ARCHIVE="$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
-          curl --fail --location --retry 3 \
-            "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" \
-            --output "$ARCHIVE"
+          curl --fail --location --retry 3 "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" --output "$ARCHIVE"
           echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $ARCHIVE" | shasum -a 256 --check
           mkdir -p "$RUNNER_TEMP/texel-source"
           tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP/texel-source"
@@ -50,26 +48,21 @@ jobs:
             xcodebuild -list -project "$TEXEL_ROOT/Texel.xcodeproj" || true
             echo
             echo "=== Source files ==="
-            find "$TEXEL_ROOT" -type f \(
-              -name '*.swift' -o -name '*.h' -o -name '*.hpp' -o \
-              -name '*.m' -o -name '*.mm' -o -name '*.c' -o -name '*.cc' -o \
-              -name '*.cpp' -o -name 'Package.swift' -o -name 'project.yml'
-            \) -not -path '*/.git/*' | sort | head -2500
+            find "$TEXEL_ROOT" -type f | grep -E '\.(swift|h|hpp|m|mm|c|cc|cpp)$|Package\.swift$|project\.yml$' | grep -v '/\.git/' | sort | head -2500 || true
             echo
             echo "=== Core protocols, registries, and launch APIs ==="
-            grep -RniE 'protocol .*Core|class .*Core|struct .*Core|CoreManager|CoreRegistry|CoreProtocol|EmulatorCore|Libretro|loadGame|launchGame|startEmulation|GameCore|Core.*(init|load|launch|start)' \
-              "$TEXEL_ROOT" --include='*.swift' --include='*.h' --include='*.hpp' --include='*.m' --include='*.mm' --include='*.cpp' --include='*.c' 2>/dev/null | head -1500 || true
+            grep -RniE 'protocol .*Core|class .*Core|struct .*Core|CoreManager|CoreRegistry|CoreProtocol|EmulatorCore|Libretro|loadGame|launchGame|startEmulation|GameCore|Core.*(init|load|launch|start)' "$TEXEL_ROOT" --include='*.swift' --include='*.h' --include='*.hpp' --include='*.m' --include='*.mm' --include='*.cpp' --include='*.c' 2>/dev/null | head -1500 || true
             echo
             echo "=== Rendering, audio, input, and filesystem boundaries ==="
-            grep -RniE 'MTKView|Metal|CAMetalLayer|OpenGL|Vulkan|MoltenVK|SDL|GameController|GCController|touchesBegan|AVAudio|AudioUnit|FileManager|securityScoped|UIDocumentPicker|ROM|BIOS|firmware' \
-              "$TEXEL_ROOT" --include='*.swift' --include='*.h' --include='*.hpp' --include='*.m' --include='*.mm' --include='*.cpp' --include='*.c' 2>/dev/null | head -1500 || true
+            grep -RniE 'MTKView|Metal|CAMetalLayer|OpenGL|Vulkan|MoltenVK|SDL|GameController|GCController|touchesBegan|AVAudio|AudioUnit|FileManager|securityScoped|UIDocumentPicker|ROM|BIOS|firmware' "$TEXEL_ROOT" --include='*.swift' --include='*.h' --include='*.hpp' --include='*.m' --include='*.mm' --include='*.cpp' --include='*.c' 2>/dev/null | head -1500 || true
             echo
             echo "=== Project build settings and linked frameworks ==="
-            grep -nE 'IPHONEOS_DEPLOYMENT_TARGET|PRODUCT_BUNDLE_IDENTIFIER|SWIFT_VERSION|OTHER_LDFLAGS|FRAMEWORK_SEARCH_PATHS|LIBRARY_SEARCH_PATHS|PBXNativeTarget|packageProductDependencies' \
-              "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" | head -500 || true
+            grep -nE 'IPHONEOS_DEPLOYMENT_TARGET|PRODUCT_BUNDLE_IDENTIFIER|SWIFT_VERSION|OTHER_LDFLAGS|FRAMEWORK_SEARCH_PATHS|LIBRARY_SEARCH_PATHS|PBXNativeTarget|packageProductDependencies' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" | head -500 || true
             echo
             echo "=== Existing core bundles and runtime resources ==="
-            find "$TEXEL_ROOT/Cores" -maxdepth 3 \( -name '*.xcframework' -o -name '*.framework' -o -name '*.dylib' -o -name '*.bundle' \) -print 2>/dev/null | sort | head -1000 || true
+            if [ -d "$TEXEL_ROOT/Cores" ]; then
+              find "$TEXEL_ROOT/Cores" -type f | grep -E '\.(xcframework|framework|dylib|bundle)$' | sort | head -1000 || true
+            fi
           } | tee "$REPORT"
 
       - name: Upload architecture report
