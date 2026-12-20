@@ -1,0 +1,73 @@
+name: Build Texel Vita core (LLD fix)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-vita-core.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-vita:
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+      - name: Download and verify official Texel 1.0.5 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" -o "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/Texel-1.0.5-source.tar.gz" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/texel-source"
+          tar -xzf "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz" -C "$RUNNER_TEMP/texel-source"
+          ROOT="$(find "$RUNNER_TEMP/texel-source" -maxdepth 2 -name Texel.xcodeproj -type d -print -quit | xargs dirname)"
+          test -n "$ROOT"
+          echo "TEXEL_ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Install Vita toolchain prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install cmake ninja pkg-config python perl lld
+          echo "VITA_LD=$(brew --prefix lld)/bin/ld.lld" >> "$GITHUB_ENV"
+          test -x "$(brew --prefix lld)/bin/ld.lld"
+          "$(brew --prefix lld)/bin/ld.lld" --version
+
+      - name: Build Vita core using official Texel script
+        shell: bash
+        env:
+          JOBS: 4
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          bash Tools/build_core_vita.sh
+          test -d Cores/texel_vita_libretro.xcframework
+
+      - name: Validate device and simulator slices
+        shell: bash
+        run: |
+          set -euo pipefail
+          FW="$TEXEL_ROOT/Cores/texel_vita_libretro.xcframework"
+          plutil -lint "$FW/Info.plist"
+          python3 - "$FW/Info.plist" <<'PY'
+          import plistlib, sys
+          p = plistlib.load(open(sys.argv[1], "rb"))
+          libs = p.get("AvailableLibraries", [])
+          if len(libs) < 2:
+              raise SystemExit(f"Expected device and simulator libraries, found {len(libs)}")
+          for lib in libs:
+              archs = lib.get("SupportedArchitectures", [])
+              print(lib.get("SupportedPlatform"), lib.get("SupportedPlatformVariant", "device"), archs)
+              if "arm64" not in archs:
+                  raise SystemExit(f"Missing arm64: {lib}")
+          PY
+
+      - name: Upload Vita framework
+        uses: actions/upload-artifact@v4
+        with:
+          name: manicomelon720-core-texel_vita_libretro.xcframework
+          path: ${{ runner.temp }}/texel-source/**/Cores/texel_vita_libretro.xcframework
+          if-no-files-found: error
+          retention-days: 14
