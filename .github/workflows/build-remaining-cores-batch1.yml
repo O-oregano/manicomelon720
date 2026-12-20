@@ -61,6 +61,27 @@ jobs:
           echo "Built ${{ matrix.framework }}"
           find Cores -maxdepth 2 -type d -name '*.xcframework' -print
 
+      - name: Ensure PPSSPP runtime assets are packaged
+        if: matrix.framework == 'ppsspp_libretro.xcframework'
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEST="$TEXEL_ROOT/Cores/ppsspp_assets"
+          ASSETS="$TEXEL_ROOT/Vendor/build-ppsspp/sim/assets"
+          if [[ ! -d "$DEST" ]]; then
+            test -d "$ASSETS"
+            mkdir -p "$DEST/lang"
+            for item in compat.ini flash0 ppge_atlas.meta ppge_atlas.zim font_atlas.meta font_atlas.zim asciifont_atlas.meta asciifont_atlas.zim langregion.ini; do
+              test -e "$ASSETS/$item"
+              ditto "$ASSETS/$item" "$DEST/$item"
+            done
+            test -f "$ASSETS/lang/en_US.ini"
+            ditto "$ASSETS/lang/en_US.ini" "$DEST/lang/en_US.ini"
+          fi
+          test -d "$DEST/flash0"
+          test -f "$DEST/compat.ini"
+          echo "Validated PPSSPP runtime assets at $DEST"
+
       - name: Validate device and simulator slices
         shell: bash
         run: |
