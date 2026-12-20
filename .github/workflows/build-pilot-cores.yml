@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: manicomelon720-pilot-\${{ github.ref }}
+  group: manicomelon720-pilot-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -99,7 +99,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           path: |
-            \${{ runner.temp }}/texel-source/Texel-1.0.5/Cores/TexelArchive.xcframework
-            \${{ runner.temp }}/texel-source/Texel-1.0.5/Cores/mgba_libretro.xcframework
-            \${{ runner.temp }}/texel-source/Texel-1.0.5/Vendor/build-mgba/*.log
-            \${{ runner.temp }}/Texel-1.0.5-source.tar.gz
+            ${{ runner.temp }}/texel-source/Texel-1.0.5/Cores/TexelArchive.xcframework
+            ${{ runner.temp }}/texel-source/Texel-1.0.5/Cores/mgba_libretro.xcframework
+            ${{ runner.temp }}/texel-source/Texel-1.0.5/Vendor/build-mgba/*.log
+            ${{ runner.temp }}/Texel-1.0.5-source.tar.gz
