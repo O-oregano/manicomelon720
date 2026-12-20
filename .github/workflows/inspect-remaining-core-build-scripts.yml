@@ -46,11 +46,11 @@ jobs:
               cp "$TEXEL_ROOT/Tools/$script" "$OUT/Tools/"
               echo "FOUND Tools/$script"
             else
-              echo "NOT FOUND Tools/$script"
+              echo "NOT FOUND Tools/$script (optional/not present in Texel 1.0.5)"
             fi
           done
           cp "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" "$OUT/project.pbxproj"
-          grep -oE 'path = Cores/[^;]+\\.xcframework;' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" | sort -u > "$OUT/framework-references.txt"
+          grep -oE 'path = Cores/[^;]+\.xcframework;' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" | sort -u > "$OUT/framework-references.txt"
           {
             echo "Texel 1.0.5"
             echo "Source SHA-256 verified"
