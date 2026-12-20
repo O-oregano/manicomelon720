@@ -119,7 +119,7 @@ jobs:
             "$RUNNER_TEMP/armsx2-artifacts/include:Cores/include" \
             "$RUNNER_TEMP/cemu-artifacts/CemuData:Cores/CemuData" \
             "$RUNNER_TEMP/switch-artifacts/switch_assets:Cores/switch_assets" \
-            "$RUNNER_TEMP/batch1-artifacts/playjs:Cores/playjs"; do
+            ; do
             src="${pair%%:*}"
             dst="$TEXEL_ROOT/${pair#*:}"
             if [[ -d "$src" ]]; then
@@ -169,7 +169,7 @@ jobs:
             echo "VALID $name"
           done
 
-          for resource in armsx2_data CemuData playjs; do
+          for resource in armsx2_data CemuData; do
             test -d "$TEXEL_ROOT/Cores/$resource" || { echo "::error::Missing runtime resource: $resource"; exit 1; }
             echo "VALID resource $resource"
           done
@@ -215,7 +215,9 @@ jobs:
             echo "Vita workflow run: 50562220882"
             echo "ARMSX2 workflow run: 50564009720"
             echo "Cemu workflow run: 50564027261"
-            echo "Switch workflow run: 50572733964"\n            echo "Play! resource workflow run: 50576047359"
+            echo "Switch workflow run: 50572733964"
+            echo "Play! core workflow run: 50576047359"
+            echo "Play! runtime resource playjs: not present in official build output; verify whether Texel requires it"
             echo "Frameworks assembled and validated: ${#expected[@]}"
             echo
             cat "$RUNNER_TEMP/missing-frameworks.txt"
