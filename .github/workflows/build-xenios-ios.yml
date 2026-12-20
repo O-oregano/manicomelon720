@@ -82,12 +82,6 @@ jobs:
       - name: Set up Apple dependencies and data
         uses: ./.github/actions/apple-dependencies
 
-      - name: Cache compiled Metal shader headers
-        id: metal-headers
-        uses: ./.github/actions/apple-shaders
-        with:
-          build-dir: build-ios
-
       - name: Build native shader compiler
         shell: bash
         run: |
@@ -102,6 +96,12 @@ jobs:
             cp "$built" "$tool"
           fi
           echo "XENIA_SHADER_CC=$GITHUB_WORKSPACE/$tool" >> "$GITHUB_ENV"
+
+      - name: Cache compiled Metal shader headers
+        id: metal-headers
+        uses: ./.github/actions/apple-shaders
+        with:
+          build-dir: build-ios
 
       - name: Configure iOS arm64 build
         shell: bash
