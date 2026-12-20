@@ -13,7 +13,7 @@ permissions:
 jobs:
   assemble:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Download verified Texel 1.0.5 source
         shell: bash
@@ -74,12 +74,30 @@ jobs:
           name: manicomelon720-core-texel_vita_libretro.xcframework
           path: ${{ runner.temp }}/vita-artifacts
 
-      - name: Assemble and validate thirteen XCFrameworks
+      - name: Download ARMSX2 and MoltenVK frameworks and data
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50564009720
+          name: manicomelon720-armsx2-ps2
+          path: ${{ runner.temp }}/armsx2-artifacts
+
+      - name: Download Cemu framework and data
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50564027261
+          name: manicomelon720-cemu-wiiu
+          path: ${{ runner.temp }}/cemu-artifacts
+
+      - name: Assemble and validate sixteen XCFrameworks
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$TEXEL_ROOT/Cores"
-          for staging in             "$RUNNER_TEMP/classic-artifacts"             "$RUNNER_TEMP/pilot-artifacts"             "$RUNNER_TEMP/batch1-artifacts"             "$RUNNER_TEMP/azahar-artifacts"             "$RUNNER_TEMP/vita-artifacts"; do
+          for staging in             "$RUNNER_TEMP/classic-artifacts"             "$RUNNER_TEMP/pilot-artifacts"             "$RUNNER_TEMP/batch1-artifacts"             "$RUNNER_TEMP/azahar-artifacts"             "$RUNNER_TEMP/vita-artifacts"             "$RUNNER_TEMP/armsx2-artifacts"             "$RUNNER_TEMP/cemu-artifacts"; do
             while IFS= read -r -d '' framework; do
               name="$(basename "$framework")"
               destination="$TEXEL_ROOT/Cores/$name"
@@ -87,6 +105,17 @@ jobs:
               ditto "$framework" "$destination"
               echo "Assembled $name"
             done < <(find "$staging" -type d -name '*.xcframework' -prune -print0)
+          done
+
+          # Preserve non-framework runtime resources and headers alongside Cores.
+          for pair in             "$RUNNER_TEMP/armsx2-artifacts/armsx2_data:Cores/armsx2_data"             "$RUNNER_TEMP/armsx2-artifacts/include:Cores/include"             "$RUNNER_TEMP/cemu-artifacts/CemuData:Cores/CemuData"; do
+            src="${pair%%:*}"
+            dst="$TEXEL_ROOT/${pair#*:}"
+            if [[ -d "$src" ]]; then
+              mkdir -p "$(dirname "$dst")"
+              ditto "$src" "$dst"
+              echo "Assembled resource $(basename "$dst")"
+            fi
           done
 
           expected=(
@@ -103,6 +132,9 @@ jobs:
             play_libretro.xcframework
             azahar_libretro.xcframework
             texel_vita_libretro.xcframework
+            armsx2_libretro.xcframework
+            MoltenVK.xcframework
+            Cemu.xcframework
           )
           for name in "${expected[@]}"; do
             framework="$TEXEL_ROOT/Cores/$name"
@@ -138,6 +170,8 @@ jobs:
             echo "Batch 1 workflow run: 50558343992"
             echo "Azahar workflow run: 50561715179"
             echo "Vita workflow run: 50562220882"
+            echo "ARMSX2 workflow run: 50564009720"
+            echo "Cemu workflow run: 50564027261"
             echo "Frameworks assembled and validated: ${#expected[@]}"
             echo
             cat "$RUNNER_TEMP/missing-frameworks.txt"
@@ -148,7 +182,7 @@ jobs:
         with:
           name: manicomelon720-assembled-frameworks
           path: |
-            ${{ runner.temp }}/texel-source/Texel-1.0.5/Cores/*.xcframework
+            ${{ runner.temp }}/texel-source/Texel-1.0.5/Cores
             ${{ runner.temp }}/texel-source/Texel-1.0.5/FRAMEWORK-ASSEMBLY-REPORT.txt
           if-no-files-found: error
           retention-days: 14
