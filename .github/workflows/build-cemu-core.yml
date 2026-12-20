@@ -1,0 +1,77 @@
+name: Build Texel Cemu core (Wii U)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-cemu-core.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-cemu:
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - name: Download and verify official Texel 1.0.5 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" -o "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/Texel-1.0.5-source.tar.gz" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/texel-source"
+          tar -xzf "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz" -C "$RUNNER_TEMP/texel-source"
+          ROOT="$(find "$RUNNER_TEMP/texel-source" -maxdepth 2 -name Texel.xcodeproj -type d -print -quit | xargs dirname)"
+          test -n "$ROOT"
+          echo "TEXEL_ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Install host build prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install cmake ninja python perl pkg-config
+          xcodebuild -version
+          cmake --version
+          python3 --version
+
+      - name: Build Cemu core using official Texel script
+        shell: bash
+        env:
+          VCPKG_DISABLE_METRICS: 1
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          bash Tools/build_core_wiiu.sh all
+          test -d Cores/Cemu.xcframework
+          test -d Cores/CemuData
+
+      - name: Validate Cemu framework slices and resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          FW="$TEXEL_ROOT/Cores/Cemu.xcframework"
+          plutil -lint "$FW/Info.plist"
+          python3 - "$FW/Info.plist" <<'PY'
+          import plistlib, sys
+          p = plistlib.load(open(sys.argv[1], "rb"))
+          libs = p.get("AvailableLibraries", [])
+          if len(libs) < 2:
+              raise SystemExit(f"Expected device and simulator slices, found {len(libs)}")
+          for lib in libs:
+              print(lib.get("LibraryIdentifier"), lib.get("SupportedPlatform"), lib.get("SupportedPlatformVariant", "device"), lib.get("SupportedArchitectures"))
+              if "arm64" not in lib.get("SupportedArchitectures", []):
+                  raise SystemExit(f"Missing arm64: {lib}")
+          PY
+          test -d "$TEXEL_ROOT/Cores/CemuData/resources/sharedFonts"
+          test -d "$TEXEL_ROOT/Cores/CemuData/gameProfiles"
+
+      - name: Upload Cemu framework and data
+        uses: actions/upload-artifact@v4
+        with:
+          name: manicomelon720-cemu-wiiu
+          path: |
+            ${{ runner.temp }}/texel-source/Texel-1.0.5/Cores/Cemu.xcframework
+            ${{ runner.temp }}/texel-source/Texel-1.0.5/Cores/CemuData
+          if-no-files-found: error
+          retention-days: 14
