@@ -6,7 +6,7 @@ on:
       assembly_run_id:
         description: Successful framework assembly workflow run ID
         required: true
-        default: "50574585499"
+        default: "50580919246"
         type: string
   push:
     paths:
