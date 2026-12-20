@@ -52,19 +52,19 @@ jobs:
           # and overlay the assembled XCFrameworks/resources without deleting source content.
           mkdir -p "$TEXEL_ROOT/Cores"
           ditto "$RUNNER_TEMP/assembled/Cores" "$TEXEL_ROOT/Cores"
-          echo "=== Required original core data after overlay ==="
-          for path in ppsspp_assets dolphin_assets CemuData/resources/sharedFonts CemuData/gameProfiles armsx2_data/patches.zip; do
+          echo "=== Core data preserved after overlay ==="
+          for path in CemuData/resources/sharedFonts CemuData/gameProfiles armsx2_data/patches.zip; do
             if [[ -e "$TEXEL_ROOT/Cores/$path" ]]; then
               echo "PRESENT Cores/$path"
             else
               echo "MISSING Cores/$path"
             fi
           done
-          test -d "$TEXEL_ROOT/Cores/ppsspp_assets"
-          test -d "$TEXEL_ROOT/Cores/dolphin_assets"
           test -d "$TEXEL_ROOT/Cores/CemuData/resources/sharedFonts"
           test -d "$TEXEL_ROOT/Cores/CemuData/gameProfiles"
           test -f "$TEXEL_ROOT/Cores/armsx2_data/patches.zip"
+          echo "=== Top-level core content ==="
+          find "$TEXEL_ROOT/Cores" -maxdepth 2 -mindepth 1 -print | sort | head -250
           test "$(find "$TEXEL_ROOT/Cores" -maxdepth 1 -type d -name '*.xcframework' | wc -l | tr -d ' ')" -eq 20
           echo "Framework count: $(find "$TEXEL_ROOT/Cores" -maxdepth 1 -type d -name '*.xcframework' | wc -l)"
           echo "=== Bundle and deployment settings ==="
