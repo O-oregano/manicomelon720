@@ -51,16 +51,46 @@ jobs:
           dotnet workload install mobile-librarybuilder
           dotnet workload list
 
-      - name: Configure verified MeloNX source mirror
+      - name: Download and inspect MeloNX source archive from Drive
         shell: bash
         run: |
           set -euo pipefail
-          # Public Forgejo mirror of the MeloNX upstream; repository path is case-sensitive.
-          MIRROR="https://git.aocro.com/mirrors/melonx.git"
-          git ls-remote "$MIRROR" HEAD
-          git config --global url."${MIRROR}".insteadOf "https://git.ryujinx.app/melonx/emu.git"
-          git config --global --get-regexp '^url\\.'
-
+          python3 -m venv "$RUNNER_TEMP/gdown-venv"
+          "$RUNNER_TEMP/gdown-venv/bin/pip" install --disable-pip-version-check gdown
+          mkdir -p "$RUNNER_TEMP/melonx-drive"
+          "$RUNNER_TEMP/gdown-venv/bin/gdown" --folder "https://drive.google.com/drive/folders/1pmIIF50HVDAl_4IzMwFtGFYULqpZfPuP" -O "$RUNNER_TEMP/melonx-drive"
+          ZIP="$(find "$RUNNER_TEMP/melonx-drive" -type f -iname 'MeloNX.zip' -print -quit)"
+          test -n "$ZIP"
+          echo "Archive: $ZIP"
+          ls -lh "$ZIP"
+          unzip -tq "$ZIP"
+          echo "::group::Archive top-level entries"
+          unzip -Z1 "$ZIP" | awk -F/ 'NF {print $1}' | sort -u | head -80
+          echo "::endgroup::"
+          mkdir -p "$RUNNER_TEMP/melonx-extracted"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/melonx-extracted"
+          ROOT="$(find "$RUNNER_TEMP/melonx-extracted" -type f -name 'LICENSE.txt' -print -quit | xargs -r dirname)"
+          test -n "$ROOT"
+          echo "MELOX_ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "MeloNX source root: $ROOT"
+          test -f "$ROOT/distribution/legal/THIRDPARTY.md"
+          echo "Third-party notices: present"
+          echo "::group::Git metadata and expected source files"
+          if [ -d "$ROOT/.git" ]; then
+            git -C "$ROOT" rev-parse HEAD
+            git -C "$ROOT" status --short
+          else
+            echo "No .git directory in archive"
+          fi
+          find "$ROOT" -maxdepth 4 \( -name '*.sln' -o -name '*.csproj' -o -name 'global.json' -o -name 'Directory.Build.props' \) -print | head -100
+          echo "::endgroup::"
+          echo "::group::Expected Texel build files"
+          for f in src/Ryujinx.HLE/Ryujinx.HLE.csproj src/Ryujinx.Graphics.Gpu/Ryujinx.Graphics.Gpu.csproj src/Ryujinx.Cpu/Ryujinx.Cpu.csproj; do
+            if [ -f "$ROOT/$f" ]; then echo "FOUND $f"; else echo "MISSING $f"; fi
+          done
+          echo "::endgroup::"
+          echo "Archive SHA256:"
+          shasum -a 256 "$ZIP"
       - name: Build TexelSwitch and FFmpeg frameworks using official Texel script
         shell: bash
         env:
