@@ -40,7 +40,6 @@ jobs:
           xcodebuild -version
           dotnet --version
           dotnet --list-sdks
-          dotnet --info
 
       - name: Install .NET mobile library builder workload
         shell: bash
@@ -52,20 +51,19 @@ jobs:
           dotnet workload install mobile-librarybuilder
           dotnet workload list
 
-      - name: Configure accessible MeloNX source mirror
+      - name: Configure official MeloNX source mirror
         shell: bash
         run: |
           set -euo pipefail
-          # Texel 1.0.5's helper references a source host returning HTTP 403.
-          # Rewrite only that repository URL; leave Texel's build scripts unchanged.
-          git config --global url."https://git.aocro.com/mirrors/MeloNX.git".insteadOf "https://starforgejo.dev/projects/MeloNX.git"
-          git ls-remote https://git.aocro.com/mirrors/MeloNX.git HEAD
+          # The public mirror is indexed as mirrors/melonx (lowercase).
+          # Verify its remote HEAD before rewriting the upstream URL.
+          git ls-remote https://git.aocro.com/mirrors/melonx.git HEAD
+          git config --global url."https://git.aocro.com/mirrors/melonx.git".insteadOf "https://starforgejo.dev/projects/MeloNX.git"
           git config --global --get-regexp '^url\\.'
 
       - name: Build TexelSwitch and FFmpeg frameworks using official Texel script
         shell: bash
         env:
-          DOTNET: dotnet
           JOBS: 4
         run: |
           set -euo pipefail
@@ -75,8 +73,6 @@ jobs:
           "$DOTNET" --version
           "$DOTNET" workload list
           bash -x Tools/build_core_switch.sh all
-          test -d Cores/TexelSwitch.xcframework
-          find Cores -maxdepth 1 -type d -name '*.xcframework' -print
           for FW in TexelSwitch libavcodec libavutil libswresample; do
             test -d "Cores/$FW.xcframework"
             plutil -lint "Cores/$FW.xcframework/Info.plist"
