@@ -42,3 +42,28 @@ jobs:
           probe "master archive" "$BASE/archive/refs/heads/master.zip"
           probe "main tarball" "$BASE/archive/refs/heads/main.tar.gz"
           probe "master tarball" "$BASE/archive/refs/heads/master.tar.gz"
+          echo "::group::Read repository metadata and default branch"
+          curl --fail --silent --show-error "https://starforgejo.dev/api/v1/repos/projects/MeloNX" -o "$RUNNER_TEMP/melonx-repo.json"
+          python3 - "$RUNNER_TEMP/melonx-repo.json" <<'PY'
+          import json,sys
+          d=json.load(open(sys.argv[1]))
+          print("full_name:", d.get("full_name"))
+          print("default_branch:", d.get("default_branch"))
+          print("clone_url:", d.get("clone_url"))
+          print("size_kib:", d.get("size"))
+          print("updated_at:", d.get("updated_at"))
+          PY
+          echo "::endgroup::"
+          echo "::group::Test actual Git clone negotiation"
+          git -c http.version=HTTP/1.1 ls-remote "$BASE.git" HEAD
+          echo "::endgroup::"
+          echo "::group::Test standard Forgejo archive route"
+          BRANCH="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("default_branch",""))' "$RUNNER_TEMP/melonx-repo.json")"
+          test -n "$BRANCH"
+          ARCHIVE="$BASE/archive/$BRANCH.zip"
+          curl --silent --show-error --location --max-time 60 -D "$RUNNER_TEMP/archive-headers" -o "$RUNNER_TEMP/melonx-source.zip" "$ARCHIVE"
+          cat "$RUNNER_TEMP/archive-headers"
+          file "$RUNNER_TEMP/melonx-source.zip"
+          wc -c "$RUNNER_TEMP/melonx-source.zip"
+          unzip -t "$RUNNER_TEMP/melonx-source.zip" | tail -5
+          echo "::endgroup::"
