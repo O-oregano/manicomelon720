@@ -67,14 +67,10 @@ jobs:
             echo "Source root: $TEXEL_ROOT"
             echo
             echo "=== References to PlayJS / web player / local server ==="
-            grep -RniE 'playjs|Play\\.js|Play\\.wasm|WKWebView|127\\.0\\.0\\.1|localhost' \\
-              "$TEXEL_ROOT/Texel.xcodeproj" "$TEXEL_ROOT"/*.swift "$TEXEL_ROOT"/*/*.swift \\
-              2>/dev/null | head -500 || true
+            grep -RniE 'playjs|Play\.js|Play\.wasm|WKWebView|127\.0\.0\.1|localhost' "$TEXEL_ROOT" --include='*.swift' --include='*.pbxproj' --include='*.plist' --include='*.html' --include='*.js' --include='*.json' 2>/dev/null | head -500 || true
             echo
             echo "=== Play-related files in source tree ==="
-            find "$TEXEL_ROOT" -type f \\
-              \( -iname '*play*' -o -iname '*.wasm' -o -iname '*.html' -o -iname '*.js' \) \\
-              -not -path '*/.git/*' | sort | head -500
+            find "$TEXEL_ROOT" -type f \( -iname '*play*' -o -iname '*.wasm' -o -iname '*.html' -o -iname '*.js' \) -not -path '*/.git/*' | sort | head -500
             echo
             echo "=== Cores/playjs presence ==="
             if [[ -d "$TEXEL_ROOT/Cores/playjs" ]]; then
