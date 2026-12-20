@@ -12,58 +12,47 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Probe StarForgejo web, Git smart HTTP, API and source archives
+      - name: Test direct MeloNX clone and official source archive
         shell: bash
         run: |
-          set -u
+          set -euo pipefail
           BASE="https://starforgejo.dev/projects/MeloNX"
-          probe() {
-            label="$1"
-            url="$2"
-            code="$(curl --silent --show-error --location --max-time 25 \
-              -A "Mozilla/5.0 (compatible; manicomelon720-source-check/1.0)" \
-              -H "Accept: application/json, text/html, application/octet-stream, */*" \
-              -o "$RUNNER_TEMP/probe-body" -w "%{http_code}" "$url" || true)"
-            bytes="$(wc -c < "$RUNNER_TEMP/probe-body" 2>/dev/null | tr -d ' ' || echo 0)"
-            printf '%-28s HTTP=%s bytes=%s URL=%s\n' "$label" "${code:-000}" "${bytes:-0}" "$url"
-            if [ "${code:-000}" = "200" ]; then
-              case "$label" in
-                "repo API") head -c 1200 "$RUNNER_TEMP/probe-body"; echo ;;
-                "web page") grep -Eo 'default_branch[^,}<]+' "$RUNNER_TEMP/probe-body" | head -3 || true ;;
-              esac
-            fi
-          }
-          probe "web page" "$BASE"
-          probe "git smart HTTP" "$BASE.git/info/refs?service=git-upload-pack"
-          probe "repo API" "https://starforgejo.dev/api/v1/repos/projects/MeloNX"
-          probe "main archive" "$BASE/archive/refs/heads/main.zip"
-          probe "master archive" "$BASE/archive/refs/heads/master.zip"
-          probe "main tarball" "$BASE/archive/refs/heads/main.tar.gz"
-          probe "master tarball" "$BASE/archive/refs/heads/master.tar.gz"
-          echo "::group::Read repository metadata and default branch"
-          curl --fail --silent --show-error "https://starforgejo.dev/api/v1/repos/projects/MeloNX" -o "$RUNNER_TEMP/melonx-repo.json"
-          python3 - "$RUNNER_TEMP/melonx-repo.json" <<'PY'
+          API="https://starforgejo.dev/api/v1/repos/projects/MeloNX"
+          echo "::group::Read repository metadata once"
+          for attempt in 1 2 3; do
+            code="$(curl --silent --show-error --location --max-time 30 \
+              -A "Mozilla/5.0" -o "$RUNNER_TEMP/repo.json" -w "%{http_code}" "$API" || true)"
+            echo "Metadata attempt $attempt: HTTP $code"
+            [ "$code" = "200" ] && break
+            sleep $((attempt * 5))
+          done
+          test "${code:-000}" = "200"
+          python3 - "$RUNNER_TEMP/repo.json" <<'PY'
           import json,sys
           d=json.load(open(sys.argv[1]))
-          print("full_name:", d.get("full_name"))
-          print("default_branch:", d.get("default_branch"))
-          print("clone_url:", d.get("clone_url"))
-          print("size_kib:", d.get("size"))
-          print("updated_at:", d.get("updated_at"))
+          print("Repository:",d.get("full_name"))
+          print("Private:",d.get("private"))
+          print("Default branch:",d.get("default_branch"))
+          print("Clone URL:",d.get("clone_url"))
+          print("Reported size (KiB):",d.get("size"))
           PY
-          echo "::endgroup::"
-          echo "::group::Test actual Git clone negotiation"
-          git -c http.version=HTTP/1.1 ls-remote "$BASE.git" HEAD
-          echo "::endgroup::"
-          echo "::group::Test standard Forgejo archive route"
-          BRANCH="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("default_branch",""))' "$RUNNER_TEMP/melonx-repo.json")"
+          BRANCH="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("default_branch",""))' "$RUNNER_TEMP/repo.json")"
           test -n "$BRANCH"
+          echo "::endgroup::"
+          echo "::group::Test Git smart HTTP and shallow clone"
+          git -c http.version=HTTP/1.1 ls-remote "$BASE.git" HEAD
+          git -c http.version=HTTP/1.1 clone --depth 1 --single-branch --branch "$BRANCH" "$BASE.git" "$RUNNER_TEMP/MeloNX"
+          test -d "$RUNNER_TEMP/MeloNX/.git"
+          git -C "$RUNNER_TEMP/MeloNX" log -1 --format='HEAD=%H%nSUBJECT=%s'
+          echo "Top-level source files:"
+          find "$RUNNER_TEMP/MeloNX" -maxdepth 2 -type f | head -60
+          echo "::endgroup::"
+          echo "::group::Test standard Forgejo source archive"
           ARCHIVE="$BASE/archive/$BRANCH.zip"
-          curl --silent --show-error --location --max-time 60 -D "$RUNNER_TEMP/archive-headers" -o "$RUNNER_TEMP/melonx-source.zip" "$ARCHIVE"
-          cat "$RUNNER_TEMP/archive-headers"
-          file "$RUNNER_TEMP/melonx-source.zip"
-          wc -c "$RUNNER_TEMP/melonx-source.zip"
-          unzip -t "$RUNNER_TEMP/melonx-source.zip" | tail -5
+          curl --fail --silent --show-error --location --retry 2 --max-time 180 \
+            -A "Mozilla/5.0" -o "$RUNNER_TEMP/MeloNX-source.zip" "$ARCHIVE"
+          file "$RUNNER_TEMP/MeloNX-source.zip"
+          unzip -t "$RUNNER_TEMP/MeloNX-source.zip" | tail -5
           echo "::endgroup::"
