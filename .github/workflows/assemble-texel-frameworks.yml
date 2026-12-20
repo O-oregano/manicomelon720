@@ -13,7 +13,7 @@ permissions:
 jobs:
   assemble:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Download verified Texel 1.0.5 source
         shell: bash
@@ -46,12 +46,40 @@ jobs:
           name: manicomelon720-pilot-cores
           path: ${{ runner.temp }}/pilot-artifacts
 
-      - name: Assemble and validate eight XCFrameworks
+      - name: Download PPSSPP, Dolphin and Play! frameworks
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50558343992
+          pattern: manicomelon720-core-*
+          path: ${{ runner.temp }}/batch1-artifacts
+          merge-multiple: true
+
+      - name: Download Azahar Nintendo 3DS framework
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50561715179
+          name: manicomelon720-core-azahar_libretro.xcframework
+          path: ${{ runner.temp }}/azahar-artifacts
+
+      - name: Download Vita framework
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50562220882
+          name: manicomelon720-core-texel_vita_libretro.xcframework
+          path: ${{ runner.temp }}/vita-artifacts
+
+      - name: Assemble and validate thirteen XCFrameworks
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$TEXEL_ROOT/Cores"
-          for staging in "$RUNNER_TEMP/classic-artifacts" "$RUNNER_TEMP/pilot-artifacts"; do
+          for staging in             "$RUNNER_TEMP/classic-artifacts"             "$RUNNER_TEMP/pilot-artifacts"             "$RUNNER_TEMP/batch1-artifacts"             "$RUNNER_TEMP/azahar-artifacts"             "$RUNNER_TEMP/vita-artifacts"; do
             while IFS= read -r -d '' framework; do
               name="$(basename "$framework")"
               destination="$TEXEL_ROOT/Cores/$name"
@@ -70,12 +98,27 @@ jobs:
             pcsx_rearmed_libretro.xcframework
             melonds_libretro.xcframework
             mupen64plus_next_libretro.xcframework
+            ppsspp_libretro.xcframework
+            dolphin_libretro.xcframework
+            play_libretro.xcframework
+            azahar_libretro.xcframework
+            texel_vita_libretro.xcframework
           )
           for name in "${expected[@]}"; do
             framework="$TEXEL_ROOT/Cores/$name"
             test -d "$framework"
             test -f "$framework/Info.plist"
             plutil -lint "$framework/Info.plist"
+            python3 - "$framework/Info.plist" <<'PY'
+          import plistlib, sys
+          p = plistlib.load(open(sys.argv[1], "rb"))
+          libs = p.get("AvailableLibraries", [])
+          if not libs:
+              raise SystemExit(f"No library slices in {sys.argv[1]}")
+          for lib in libs:
+              if "arm64" not in lib.get("SupportedArchitectures", []):
+                  raise SystemExit(f"Missing arm64 slice: {lib}")
+          PY
             echo "VALID $name"
           done
 
@@ -83,9 +126,7 @@ jobs:
           find "$TEXEL_ROOT/Cores" -maxdepth 1 -type d -name '*.xcframework' -print | sort
 
           echo "=== Framework references still missing from Texel project ==="
-          grep -oE 'path = Cores/[^;]+\.xcframework;' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" \
-            | sed -E 's/^path = Cores\///; s/;$//' | sort -u \
-            | while IFS= read -r name; do
+          grep -oE 'path = Cores/[^;]+\.xcframework;' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj"             | sed -E 's/^path = Cores\///; s/;$//' | sort -u             | while IFS= read -r name; do
                 if [[ ! -d "$TEXEL_ROOT/Cores/$name" ]]; then echo "MISSING $name"; fi
               done | tee "$RUNNER_TEMP/missing-frameworks.txt"
 
@@ -94,7 +135,10 @@ jobs:
             echo "Source SHA-256: 3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d"
             echo "Classic workflow run: 50557463104"
             echo "Pilot workflow run: 50557461360"
-            echo "Frameworks assembled: ${#expected[@]}"
+            echo "Batch 1 workflow run: 50558343992"
+            echo "Azahar workflow run: 50561715179"
+            echo "Vita workflow run: 50562220882"
+            echo "Frameworks assembled and validated: ${#expected[@]}"
             echo
             cat "$RUNNER_TEMP/missing-frameworks.txt"
           } > "$TEXEL_ROOT/FRAMEWORK-ASSEMBLY-REPORT.txt"
