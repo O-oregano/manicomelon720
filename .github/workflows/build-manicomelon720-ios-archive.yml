@@ -6,7 +6,7 @@ on:
       assembly_run_id:
         description: Successful framework assembly workflow run ID
         required: true
-        default: "50580919246"
+        default: "50633609485"
         type: string
   push:
     paths:
@@ -39,7 +39,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.assembly_run_id || '50580919246' }}
+          run-id: ${{ inputs.assembly_run_id || '50633609485' }}
           name: manicomelon720-assembled-frameworks
           path: ${{ runner.temp }}/assembled
 
