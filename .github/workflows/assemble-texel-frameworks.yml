@@ -92,12 +92,21 @@ jobs:
           name: manicomelon720-cemu-wiiu
           path: ${{ runner.temp }}/cemu-artifacts
 
+      - name: Download Nintendo Switch and FFmpeg frameworks
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50572733964
+          name: manicomelon720-texelswitch-nintendo-switch
+          path: ${{ runner.temp }}/switch-artifacts
+
       - name: Assemble and validate sixteen XCFrameworks
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$TEXEL_ROOT/Cores"
-          for staging in             "$RUNNER_TEMP/classic-artifacts"             "$RUNNER_TEMP/pilot-artifacts"             "$RUNNER_TEMP/batch1-artifacts"             "$RUNNER_TEMP/azahar-artifacts"             "$RUNNER_TEMP/vita-artifacts"             "$RUNNER_TEMP/armsx2-artifacts"             "$RUNNER_TEMP/cemu-artifacts"; do
+          for staging in             "$RUNNER_TEMP/classic-artifacts"             "$RUNNER_TEMP/pilot-artifacts"             "$RUNNER_TEMP/batch1-artifacts"             "$RUNNER_TEMP/azahar-artifacts"             "$RUNNER_TEMP/vita-artifacts"             "$RUNNER_TEMP/armsx2-artifacts"             "$RUNNER_TEMP/cemu-artifacts"             "$RUNNER_TEMP/switch-artifacts"; do
             while IFS= read -r -d '' framework; do
               name="$(basename "$framework")"
               destination="$TEXEL_ROOT/Cores/$name"
@@ -108,7 +117,7 @@ jobs:
           done
 
           # Preserve non-framework runtime resources and headers alongside Cores.
-          for pair in             "$RUNNER_TEMP/armsx2-artifacts/armsx2_data:Cores/armsx2_data"             "$RUNNER_TEMP/armsx2-artifacts/include:Cores/include"             "$RUNNER_TEMP/cemu-artifacts/CemuData:Cores/CemuData"; do
+          for pair in             "$RUNNER_TEMP/armsx2-artifacts/armsx2_data:Cores/armsx2_data"             "$RUNNER_TEMP/armsx2-artifacts/include:Cores/include"             "$RUNNER_TEMP/cemu-artifacts/CemuData:Cores/CemuData"             "$RUNNER_TEMP/switch-artifacts/switch_assets:Cores/switch_assets"; do
             src="${pair%%:*}"
             dst="$TEXEL_ROOT/${pair#*:}"
             if [[ -d "$src" ]]; then
@@ -135,6 +144,10 @@ jobs:
             armsx2_libretro.xcframework
             MoltenVK.xcframework
             Cemu.xcframework
+            TexelSwitch.xcframework
+            libavcodec.xcframework
+            libavutil.xcframework
+            libswresample.xcframework
           )
           for name in "${expected[@]}"; do
             framework="$TEXEL_ROOT/Cores/$name"
@@ -152,6 +165,17 @@ jobs:
                   raise SystemExit(f"Missing arm64 slice: {lib}")
           PY
             echo "VALID $name"
+          done
+
+          if [[ -s "$RUNNER_TEMP/missing-frameworks.txt" ]]; then
+            echo "::error::Texel project references frameworks that are still missing."
+            cat "$RUNNER_TEMP/missing-frameworks.txt"
+            exit 1
+          fi
+
+          for resource in armsx2_data CemuData switch_assets; do
+            test -d "$TEXEL_ROOT/Cores/$resource" || { echo "::error::Missing runtime resource: $resource"; exit 1; }
+            echo "VALID resource $resource"
           done
 
           echo "=== Frameworks assembled ==="
@@ -172,6 +196,7 @@ jobs:
             echo "Vita workflow run: 50562220882"
             echo "ARMSX2 workflow run: 50564009720"
             echo "Cemu workflow run: 50564027261"
+            echo "Switch workflow run: 50572733964"
             echo "Frameworks assembled and validated: ${#expected[@]}"
             echo
             cat "$RUNNER_TEMP/missing-frameworks.txt"
