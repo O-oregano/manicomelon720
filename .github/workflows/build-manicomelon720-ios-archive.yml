@@ -8,6 +8,9 @@ on:
         required: true
         default: "50574585499"
         type: string
+  push:
+    paths:
+      - '.github/workflows/build-manicomelon720-ios-archive.yml'
 
 permissions:
   actions: read
@@ -36,7 +39,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.assembly_run_id }}
+          run-id: ${{ inputs.assembly_run_id || '50574585499' }}
           name: manicomelon720-assembled-frameworks
           path: ${{ runner.temp }}/assembled
 
