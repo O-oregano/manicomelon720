@@ -51,7 +51,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: 50558343992
+          run-id: 50576047359
           pattern: manicomelon720-core-*
           path: ${{ runner.temp }}/batch1-artifacts
           merge-multiple: true
@@ -209,7 +209,7 @@ jobs:
             echo "Source SHA-256: 3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d"
             echo "Classic workflow run: 50557463104"
             echo "Pilot workflow run: 50557461360"
-            echo "Batch 1 workflow run: 50558343992"
+            echo "Batch 1 workflow run: 50576047359"
             echo "Azahar workflow run: 50561715179"
             echo "Vita workflow run: 50562220882"
             echo "ARMSX2 workflow run: 50564009720"
