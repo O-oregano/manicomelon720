@@ -1,0 +1,83 @@
+name: Build Texel classic cores
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-classic-cores.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manicomelon720-classic-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-classic:
+    name: Build ${{ matrix.core }}
+    runs-on: macos-15
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        core:
+          - mesen
+          - mesens
+          - clownmdemu
+          - pcsx_rearmed
+          - melonds
+          - mupen64plus_next
+    steps:
+      - name: Download and verify Texel 1.0.5 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" --output "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/Texel-1.0.5-source.tar.gz" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/texel-source"
+          tar -xzf "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz" -C "$RUNNER_TEMP/texel-source"
+          ROOT="$(find "$RUNNER_TEMP/texel-source" -maxdepth 2 -name Texel.xcodeproj -type d -print -quit | xargs dirname)"
+          test -n "$ROOT" && test -f "$ROOT/Tools/build_core_classic.sh"
+          echo "TEXEL_ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "Texel source root: $ROOT"
+
+      - name: Select Xcode and inspect build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          cmake --version
+          make --version
+          git --version
+
+      - name: Build pinned Texel core
+        shell: bash
+        env:
+          JOBS: '6'
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          bash Tools/build_core_classic.sh "${{ matrix.core }}"
+          FRAMEWORK="Cores/${{ matrix.core }}_libretro.xcframework"
+          test -d "$FRAMEWORK"
+          test -f "$FRAMEWORK/Info.plist"
+          plutil -lint "$FRAMEWORK/Info.plist"
+          plutil -p "$FRAMEWORK/Info.plist"
+          find "$FRAMEWORK" -type f | sort | head -100
+          find "$FRAMEWORK" -type f \( -name '*.dylib' -o -name '${{ matrix.core }}_libretro' \) -exec lipo -info {} \;
+
+      - name: Upload built core and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manicomelon720-core-${{ matrix.core }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/texel-source/Texel-1.0.5/Cores/${{ matrix.core }}_libretro.xcframework
+            ${{ runner.temp }}/texel-source/Texel-1.0.5/Vendor/build-${{ matrix.core }}/*.log
