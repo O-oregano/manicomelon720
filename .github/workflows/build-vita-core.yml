@@ -1,4 +1,4 @@
-name: Build Texel Vita core (LLD fix)
+name: Build Texel Vita core (LLD and Libretro headers)
 
 on:
   workflow_dispatch:
@@ -34,6 +34,18 @@ jobs:
           echo "VITA_LD=$(brew --prefix lld)/bin/ld.lld" >> "$GITHUB_ENV"
           test -x "$(brew --prefix lld)/bin/ld.lld"
           "$(brew --prefix lld)/bin/ld.lld" --version
+
+      - name: Prepare pinned Libretro API headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          LIBRETRO_COMMON="$RUNNER_TEMP/libretro-common"
+          git clone --quiet https://github.com/libretro/libretro-common.git "$LIBRETRO_COMMON"
+          git -C "$LIBRETRO_COMMON" checkout --quiet 0dba3604873f41c37cd166dfb700a335743cc343
+          test -f "$LIBRETRO_COMMON/include/libretro.h"
+          mkdir -p "$TEXEL_ROOT/Cores/include"
+          install -m 0644 "$LIBRETRO_COMMON/include/libretro.h" "$TEXEL_ROOT/Cores/include/libretro.h"
+          shasum -a 256 "$TEXEL_ROOT/Cores/include/libretro.h"
 
       - name: Build Vita core using official Texel script
         shell: bash
