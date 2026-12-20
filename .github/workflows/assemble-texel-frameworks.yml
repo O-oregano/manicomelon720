@@ -2,6 +2,9 @@ name: Assemble Texel frameworks
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/assemble-texel-frameworks.yml'
 
 permissions:
   actions: read
@@ -115,6 +118,8 @@ jobs:
 
           # Preserve non-framework runtime resources and headers alongside Cores.
           for pair in \
+            "$RUNNER_TEMP/batch1-artifacts/ppsspp_assets:Cores/ppsspp_assets" \
+            "$RUNNER_TEMP/batch1-artifacts/dolphin_assets:Cores/dolphin_assets" \
             "$RUNNER_TEMP/armsx2-artifacts/armsx2_data:Cores/armsx2_data" \
             "$RUNNER_TEMP/armsx2-artifacts/include:Cores/include" \
             "$RUNNER_TEMP/cemu-artifacts/CemuData:Cores/CemuData" \
@@ -169,7 +174,7 @@ jobs:
             echo "VALID $name"
           done
 
-          for resource in armsx2_data CemuData; do
+          for resource in ppsspp_assets dolphin_assets armsx2_data CemuData; do
             test -d "$TEXEL_ROOT/Cores/$resource" || { echo "::error::Missing runtime resource: $resource"; exit 1; }
             echo "VALID resource $resource"
           done
