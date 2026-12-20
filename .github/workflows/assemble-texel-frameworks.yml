@@ -2,9 +2,6 @@ name: Assemble Texel frameworks
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/assemble-texel-frameworks.yml'
 
 permissions:
   actions: read
@@ -117,8 +114,12 @@ jobs:
           done
 
           # Preserve non-framework runtime resources and headers alongside Cores.
-          for pair in             "$RUNNER_TEMP/armsx2-artifacts/armsx2_data:Cores/armsx2_data"             "$RUNNER_TEMP/armsx2-artifacts/include:Cores/include"             "$RUNNER_TEMP/cemu-artifacts/CemuData:Cores/CemuData"             "$RUNNER_TEMP/switch-artifacts/switch_assets:Cores/switch_assets" \\
-             "$RUNNER_TEMP/batch1-artifacts/playjs:Cores/playjs"; do
+          for pair in \
+            "$RUNNER_TEMP/armsx2-artifacts/armsx2_data:Cores/armsx2_data" \
+            "$RUNNER_TEMP/armsx2-artifacts/include:Cores/include" \
+            "$RUNNER_TEMP/cemu-artifacts/CemuData:Cores/CemuData" \
+            "$RUNNER_TEMP/switch-artifacts/switch_assets:Cores/switch_assets" \
+            "$RUNNER_TEMP/batch1-artifacts/playjs:Cores/playjs"; do
             src="${pair%%:*}"
             dst="$TEXEL_ROOT/${pair#*:}"
             if [[ -d "$src" ]]; then
