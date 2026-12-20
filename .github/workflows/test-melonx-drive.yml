@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/melonx-drive"
-          "$RUNNER_TEMP/gdown-venv/bin/python" -m gdown --folder "https://drive.google.com/drive/folders/1pmIIF50HVDAl_4IzMwFtGFYULqpZfPuP" -O "$RUNNER_TEMP/melonx-drive" --remaining-ok
+          "$RUNNER_TEMP/gdown-venv/bin/python" -m gdown --folder "https://drive.google.com/drive/folders/1pmIIF50HVDAl_4IzMwFtGFYULqpZfPuP" -O "$RUNNER_TEMP/melonx-drive"
           echo "Downloaded files:"
           find "$RUNNER_TEMP/melonx-drive" -maxdepth 4 -type f -print
           echo "Total size:"
