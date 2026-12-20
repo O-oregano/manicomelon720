@@ -44,13 +44,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          brew install cmake ninja pkg-config python perl llvm
+          brew install cmake ninja pkg-config python perl lld
 
       - name: Build core using the official Texel script
         shell: bash
         env:
           JOBS: 4
-          VITA_LD: /opt/homebrew/opt/llvm/bin/ld.lld
+          VITA_LD: /opt/homebrew/opt/lld/bin/ld.lld
         run: |
           set -euo pipefail
           cd "$TEXEL_ROOT"
