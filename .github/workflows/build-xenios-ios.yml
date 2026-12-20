@@ -18,6 +18,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: xenios-ios-build-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-xenios-ios:
     name: Build XeniOS for iPhone and iPad
