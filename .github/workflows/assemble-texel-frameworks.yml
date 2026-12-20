@@ -116,23 +116,29 @@ jobs:
             done < <(find "$staging" -type d -name '*.xcframework' -prune -print0)
           done
 
-          # Preserve non-framework runtime resources and headers alongside Cores.
-          for pair in \
-            "$RUNNER_TEMP/batch1-artifacts/ppsspp_assets:Cores/ppsspp_assets" \
-            "$RUNNER_TEMP/batch1-artifacts/dolphin_assets:Cores/dolphin_assets" \
-            "$RUNNER_TEMP/armsx2-artifacts/armsx2_data:Cores/armsx2_data" \
-            "$RUNNER_TEMP/armsx2-artifacts/include:Cores/include" \
-            "$RUNNER_TEMP/cemu-artifacts/CemuData:Cores/CemuData" \
-            "$RUNNER_TEMP/switch-artifacts/switch_assets:Cores/switch_assets" \
-            ; do
-            src="${pair%%:*}"
-            dst="$TEXEL_ROOT/${pair#*:}"
-            if [[ -d "$src" ]]; then
-              mkdir -p "$(dirname "$dst")"
+          # Upload-artifact preserves paths relative to its common root, so locate
+          # runtime folders recursively instead of assuming they are at artifact root.
+          copy_resource() {
+            local staging="$1" resource="$2" required="$3"
+            local src dst
+            src="$(find "$staging" -type d -name "$resource" -prune -print -quit)"
+            dst="$TEXEL_ROOT/Cores/$resource"
+            if [[ -n "$src" ]]; then
+              rm -rf "$dst"
               ditto "$src" "$dst"
-              echo "Assembled resource $(basename "$dst")"
+              echo "Assembled resource $resource from $src"
+            elif [[ "$required" == "yes" ]]; then
+              echo "::error::Missing runtime resource in artifact: $resource"
+              find "$staging" -maxdepth 5 -type d -print | head -200
+              exit 1
             fi
-          done
+          }
+          copy_resource "$RUNNER_TEMP/batch1-artifacts" ppsspp_assets yes
+          copy_resource "$RUNNER_TEMP/batch1-artifacts" dolphin_assets yes
+          copy_resource "$RUNNER_TEMP/armsx2-artifacts" armsx2_data yes
+          copy_resource "$RUNNER_TEMP/armsx2-artifacts" include yes
+          copy_resource "$RUNNER_TEMP/cemu-artifacts" CemuData yes
+          copy_resource "$RUNNER_TEMP/switch-artifacts" switch_assets no
 
           expected=(
             TexelArchive.xcframework
