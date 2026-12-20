@@ -39,7 +39,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.assembly_run_id || '50574585499' }}
+          run-id: ${{ inputs.assembly_run_id || '50580919246' }}
           name: manicomelon720-assembled-frameworks
           path: ${{ runner.temp }}/assembled
 
@@ -56,6 +56,33 @@ jobs:
           grep -nE 'PRODUCT_BUNDLE_IDENTIFIER|IPHONEOS_DEPLOYMENT_TARGET|SWIFT_VERSION' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" | head -100 || true
           echo "=== Scheme list ==="
           xcodebuild -list -project "$TEXEL_ROOT/Texel.xcodeproj"
+
+      - name: Inspect Play! web runtime integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="$RUNNER_TEMP/playjs-diagnostics.txt"
+          {
+            echo "=== Texel Play! integration diagnostics ==="
+            echo "Source root: $TEXEL_ROOT"
+            echo
+            echo "=== References to PlayJS / web player / local server ==="
+            grep -RniE 'playjs|Play\\.js|Play\\.wasm|WKWebView|127\\.0\\.0\\.1|localhost' \\
+              "$TEXEL_ROOT/Texel.xcodeproj" "$TEXEL_ROOT"/*.swift "$TEXEL_ROOT"/*/*.swift \\
+              2>/dev/null | head -500 || true
+            echo
+            echo "=== Play-related files in source tree ==="
+            find "$TEXEL_ROOT" -type f \\
+              \( -iname '*play*' -o -iname '*.wasm' -o -iname '*.html' -o -iname '*.js' \) \\
+              -not -path '*/.git/*' | sort | head -500
+            echo
+            echo "=== Cores/playjs presence ==="
+            if [[ -d "$TEXEL_ROOT/Cores/playjs" ]]; then
+              find "$TEXEL_ROOT/Cores/playjs" -maxdepth 3 -type f -print | sort
+            else
+              echo "Cores/playjs is absent"
+            fi
+          } | tee "$REPORT"
 
       - name: Build unsigned iOS archive (iOS 18 minimum)
         shell: bash
