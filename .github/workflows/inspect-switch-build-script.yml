@@ -1,0 +1,30 @@
+name: Inspect Texel Switch build script
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/inspect-switch-build-script.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: macos-15
+    steps:
+      - name: Download verified Texel source and inspect Switch build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" -o "$RUNNER_TEMP/texel.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/texel.tar.gz" | shasum -a 256 --check
+          mkdir "$RUNNER_TEMP/src"
+          tar -xzf "$RUNNER_TEMP/texel.tar.gz" -C "$RUNNER_TEMP/src"
+          SCRIPT="$(find "$RUNNER_TEMP/src" -path '*/Tools/build_core_switch.sh' -print -quit)"
+          test -n "$SCRIPT"
+          echo "SCRIPT=$SCRIPT"
+          nl -ba "$SCRIPT" | sed -n '1,280p'
+          echo "::group::Switch and FFmpeg source references"
+          grep -RniE 'MeloNX|Ryujinx|libavcodec|libavutil|libswresample|TexelSwitch|git clone|git fetch' "$(dirname "$SCRIPT")" | head -240 || true
+          echo "::endgroup::"
