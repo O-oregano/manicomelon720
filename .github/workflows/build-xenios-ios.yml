@@ -1,0 +1,167 @@
+name: Build XeniOS companion IPA
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/build-xenios-ios.yml"
+      - "docs/XENIOS-INTEGRATION.md"
+  push:
+    branches:
+      - feature/xenios-integration
+    paths:
+      - ".github/workflows/build-xenios-ios.yml"
+      - "docs/XENIOS-INTEGRATION.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xenios-ios-build-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-xenios-ios:
+    name: Build XeniOS for iPhone and iPad
+    runs-on: xcode-27
+    timeout-minutes: 360
+    steps:
+      - name: Checkout pinned XeniOS source
+        uses: actions/checkout@v4
+        with:
+          repository: xenios-jp/XeniOS
+          ref: ab7a8608fc9953f947c94114650cd7b50df20c10
+          fetch-depth: 0
+          submodules: false
+
+      - name: Select Xcode 27
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$xcode" ]; then
+            echo "::error::Xcode 27 was not found on this runner."
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install Metal Toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if sudo xcodebuild -downloadComponent MetalToolchain; then
+              xcrun --sdk iphoneos metal --version
+              exit 0
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              delay=$((attempt * 30))
+              echo "::warning::Metal Toolchain download attempt $attempt failed; retrying in ${delay}s"
+              sleep "$delay"
+            fi
+          done
+          echo "::error::Metal Toolchain download failed after 5 attempts"
+          exit 1
+
+      - name: Cache Slang shader compiler
+        id: cache-slang
+        uses: actions/cache@v4
+        with:
+          path: .slang
+          key: ${{ runner.os }}-${{ runner.arch }}-xenios-slang-2026.8
+
+      - name: Download Slang
+        if: steps.cache-slang.outputs.cache-hit != 'true'
+        run: ./xenia-build.py slang
+
+      - name: Set up Apple dependencies and data
+        uses: ./.github/actions/apple-dependencies
+
+      - name: Build native shader compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool=host-tool/xenia-shader-cc
+          if [ ! -x "$tool" ]; then
+            cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release
+            cmake --build build-host --target xenia-shader-cc
+            built="$(find build-host -type f -name xenia-shader-cc -perm -u+x -print -quit)"
+            test -n "$built"
+            mkdir -p host-tool
+            cp "$built" "$tool"
+          fi
+          echo "XENIA_SHADER_CC=$GITHUB_WORKSPACE/$tool" >> "$GITHUB_ENV"
+
+      - name: Cache compiled Metal shader headers
+        id: metal-headers
+        uses: ./.github/actions/apple-shaders
+        with:
+          build-dir: build-ios
+
+      - name: Configure iOS arm64 build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build-ios/lto-objects
+          cmake -S . -B build-ios -G "Ninja Multi-Config" \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-object_path_lto,${GITHUB_WORKSPACE}/build-ios/lto-objects -Wl,-cache_path_lto,${GITHUB_WORKSPACE}/.lto-cache" \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 \
+            -DCMAKE_CONFIGURATION_TYPES=Release \
+            -DXENIA_BUILD_IOS_TRACE_APP=OFF \
+            -DXENIA_IOS_COMPATIBILITY_DATA_DIR="${GITHUB_WORKSPACE}/build/data_repos/game-compatibility" \
+            -DXENIA_IOS_HOST_SHADER_COMPILER="${XENIA_SHADER_CC}"
+
+      - name: Build and package ad-hoc-signed IPA for re-signing
+        shell: bash
+        env:
+          XENIOS_SKIP_SYMBOLS: "1"
+        run: |
+          set -euo pipefail
+          ./tools/build_apple_release.sh \
+            --ios-build-dir build-ios \
+            --out scratch/artifacts \
+            --channel preview \
+            --version 2.4.5 \
+            --build-number "${GITHUB_RUN_NUMBER}" \
+            --stage alpha \
+            --ios-min 26.0 \
+            --random-ios-bundle-id
+          IPA="scratch/artifacts/xenios_ios_iphone_ipad.ipa"
+          test -s "$IPA"
+          unzip -t "$IPA"
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          unzip -q "$IPA" -d "$TMP"
+          APP="$TMP/Payload/XeniOS.app"
+          test -d "$APP"
+          test -f "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          echo "XeniOS IPA structurally validated."
+
+      - name: Upload XeniOS companion IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: xenios-companion-ipa
+          path: scratch/artifacts/xenios_ios_iphone_ipad.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xenios-build-diagnostics
+          path: |
+            build-ios/CMakeCache.txt
+            scratch/artifacts/*.plist
+          if-no-files-found: ignore
+          retention-days: 7
