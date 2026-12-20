@@ -163,8 +163,8 @@ jobs:
           python3 - "$PROJECT" <<'PY'
           import pathlib, sys
           lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
-          token = "46FC513C1BBB0ABB54CCB3AD = {"
-          starts = [i for i, line in enumerate(lines) if token in line]
+          token = "46FC513C1BBB0ABB54CCB3AD"
+          starts = [i for i, line in enumerate(lines) if token in line and "Pack core data" in line]
           if len(starts) != 1:
               raise SystemExit(f"Expected one Pack core data phase definition, found {len(starts)}")
           start = starts[0]
