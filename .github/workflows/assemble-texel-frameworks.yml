@@ -1,0 +1,107 @@
+name: Assemble Texel frameworks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  assemble:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Download verified Texel 1.0.5 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" -o "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/Texel-1.0.5-source.tar.gz" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/texel-source"
+          tar -xzf "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz" -C "$RUNNER_TEMP/texel-source"
+          ROOT="$(find "$RUNNER_TEMP/texel-source" -maxdepth 2 -name Texel.xcodeproj -type d -print -quit | xargs dirname)"
+          test -n "$ROOT"
+          echo "TEXEL_ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Download six classic core artifacts
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50557463104
+          pattern: manicomelon720-core-*
+          path: ${{ runner.temp }}/classic-artifacts
+          merge-multiple: true
+
+      - name: Download pilot frameworks
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50557461360
+          name: manicomelon720-pilot-cores
+          path: ${{ runner.temp }}/pilot-artifacts
+
+      - name: Assemble and validate eight XCFrameworks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$TEXEL_ROOT/Cores"
+          for staging in "$RUNNER_TEMP/classic-artifacts" "$RUNNER_TEMP/pilot-artifacts"; do
+            while IFS= read -r -d '' framework; do
+              name="$(basename "$framework")"
+              destination="$TEXEL_ROOT/Cores/$name"
+              rm -rf "$destination"
+              ditto "$framework" "$destination"
+              echo "Assembled $name"
+            done < <(find "$staging" -type d -name '*.xcframework' -prune -print0)
+          done
+
+          expected=(
+            TexelArchive.xcframework
+            mgba_libretro.xcframework
+            mesen_libretro.xcframework
+            mesens_libretro.xcframework
+            clownmdemu_libretro.xcframework
+            pcsx_rearmed_libretro.xcframework
+            melonds_libretro.xcframework
+            mupen64plus_next_libretro.xcframework
+          )
+          for name in "${expected[@]}"; do
+            framework="$TEXEL_ROOT/Cores/$name"
+            test -d "$framework"
+            test -f "$framework/Info.plist"
+            plutil -lint "$framework/Info.plist"
+            echo "VALID $name"
+          done
+
+          echo "=== Frameworks assembled ==="
+          find "$TEXEL_ROOT/Cores" -maxdepth 1 -type d -name '*.xcframework' -print | sort
+
+          echo "=== Framework references still missing from Texel project ==="
+          grep -oE 'path = Cores/[^;]+\.xcframework;' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" \
+            | sed -E 's/^path = Cores\///; s/;$//' | sort -u \
+            | while IFS= read -r name; do
+                if [[ ! -d "$TEXEL_ROOT/Cores/$name" ]]; then echo "MISSING $name"; fi
+              done | tee "$RUNNER_TEMP/missing-frameworks.txt"
+
+          {
+            echo "Texel source: 1.0.5"
+            echo "Source SHA-256: 3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d"
+            echo "Classic workflow run: 50557463104"
+            echo "Pilot workflow run: 50557461360"
+            echo "Frameworks assembled: ${#expected[@]}"
+            echo
+            cat "$RUNNER_TEMP/missing-frameworks.txt"
+          } > "$TEXEL_ROOT/FRAMEWORK-ASSEMBLY-REPORT.txt"
+
+      - name: Upload assembled framework set and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: manicomelon720-assembled-frameworks
+          path: |
+            ${{ runner.temp }}/texel-source/Texel-1.0.5/Cores/*.xcframework
+            ${{ runner.temp }}/texel-source/Texel-1.0.5/FRAMEWORK-ASSEMBLY-REPORT.txt
+          if-no-files-found: error
+          retention-days: 14
