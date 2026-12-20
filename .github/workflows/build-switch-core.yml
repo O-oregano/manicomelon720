@@ -46,6 +46,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cd "$TEXEL_ROOT"
+          dotnet --version
           test "$(dotnet --version | cut -d. -f1)" = "10"
           dotnet workload install mobile-librarybuilder
           dotnet workload list
