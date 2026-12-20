@@ -80,6 +80,28 @@ jobs:
             fi
           } | tee "$REPORT"
 
+      - name: Exclude unavailable Play! web resources from Release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT="$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj"
+          python3 - "$PROJECT" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          lines = p.read_text().splitlines(keepends=True)
+          token = "3C2C27730B3D78E3C9AAD104 /* playjs in Resources */"
+          matches = sum(token in line for line in lines)
+          if matches != 2:
+              raise SystemExit(f"Expected exactly 2 Play! resource build references, found {matches}; refusing to modify project")
+          p.write_text("".join(line for line in lines if token not in line))
+          print("Removed the missing playjs folder from the Release resource build phase.")
+          PY
+          if grep -n 'playjs in Resources' "$PROJECT"; then
+            echo "Play! resource reference still present" >&2
+            exit 1
+          fi
+          grep -n 'playjs' "$PROJECT" | head -20 || true
+
       - name: Build unsigned iOS archive (iOS 18 minimum)
         shell: bash
         run: |
