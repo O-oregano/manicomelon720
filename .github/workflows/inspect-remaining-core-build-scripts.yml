@@ -1,0 +1,77 @@
+name: Inspect remaining Texel build scripts
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/inspect-remaining-core-build-scripts.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Download and verify official Texel 1.0.5 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" -o "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/Texel-1.0.5-source.tar.gz" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/texel-source"
+          tar -xzf "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz" -C "$RUNNER_TEMP/texel-source"
+          ROOT="$(find "$RUNNER_TEMP/texel-source" -maxdepth 2 -name Texel.xcodeproj -type d -print -quit | xargs dirname)"
+          test -n "$ROOT"
+          echo "TEXEL_ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Collect official build scripts and framework references
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/remaining-build-inputs"
+          mkdir -p "$OUT/Tools"
+          for script in \
+            build_core_vita.sh \
+            build_core_ppsspp.sh \
+            build_core_dolphin.sh \
+            build_core_play.sh \
+            build_core_3ds.sh \
+            build_core_armsx2.sh \
+            build_core_wiiu.sh \
+            build_core_switch.sh \
+            export-ffmpeg.sh; do
+            if [[ -f "$TEXEL_ROOT/Tools/$script" ]]; then
+              cp "$TEXEL_ROOT/Tools/$script" "$OUT/Tools/"
+              echo "FOUND Tools/$script"
+            else
+              echo "NOT FOUND Tools/$script"
+            fi
+          done
+          cp "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" "$OUT/project.pbxproj"
+          grep -oE 'path = Cores/[^;]+\\.xcframework;' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" | sort -u > "$OUT/framework-references.txt"
+          {
+            echo "Texel 1.0.5"
+            echo "Source SHA-256 verified"
+            echo
+            for f in "$OUT"/Tools/*.sh; do
+              echo "===== ${f##*/} ====="
+              cat "$f"
+              echo
+            done
+            echo "===== FRAMEWORK REFERENCES ====="
+            cat "$OUT/framework-references.txt"
+          } > "$OUT/INSPECTION.txt"
+          tar -czf "$RUNNER_TEMP/remaining-build-inputs.tar.gz" -C "$RUNNER_TEMP" remaining-build-inputs
+          cat "$OUT/INSPECTION.txt"
+
+      - name: Upload official scripts for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: manicomelon720-remaining-build-inputs
+          path: |
+            ${{ runner.temp }}/remaining-build-inputs.tar.gz
+            ${{ runner.temp }}/remaining-build-inputs/INSPECTION.txt
+          if-no-files-found: error
+          retention-days: 14
