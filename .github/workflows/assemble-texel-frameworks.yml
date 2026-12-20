@@ -101,7 +101,7 @@ jobs:
           name: manicomelon720-texelswitch-nintendo-switch
           path: ${{ runner.temp }}/switch-artifacts
 
-      - name: Assemble and validate sixteen XCFrameworks
+      - name: Assemble and validate twenty XCFrameworks
         shell: bash
         run: |
           set -euo pipefail
@@ -167,24 +167,35 @@ jobs:
             echo "VALID $name"
           done
 
-          if [[ -s "$RUNNER_TEMP/missing-frameworks.txt" ]]; then
-            echo "::error::Texel project references frameworks that are still missing."
-            cat "$RUNNER_TEMP/missing-frameworks.txt"
-            exit 1
-          fi
-
-          for resource in armsx2_data CemuData switch_assets; do
+          for resource in armsx2_data CemuData; do
             test -d "$TEXEL_ROOT/Cores/$resource" || { echo "::error::Missing runtime resource: $resource"; exit 1; }
             echo "VALID resource $resource"
           done
+
+          # The official Switch build artifact contains frameworks, not switch_assets.
+          if [[ -d "$RUNNER_TEMP/switch-artifacts/switch_assets" ]]; then
+            mkdir -p "$TEXEL_ROOT/Cores/switch_assets"
+            ditto "$RUNNER_TEMP/switch-artifacts/switch_assets" "$TEXEL_ROOT/Cores/switch_assets"
+            echo "VALID resource switch_assets"
+          else
+            echo "NOTICE: switch_assets is not included in the official Switch build artifact"
+          fi
 
           echo "=== Frameworks assembled ==="
           find "$TEXEL_ROOT/Cores" -maxdepth 1 -type d -name '*.xcframework' -print | sort
 
           echo "=== Framework references still missing from Texel project ==="
-          grep -oE 'path = Cores/[^;]+\.xcframework;' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj"             | sed -E 's/^path = Cores\///; s/;$//' | sort -u             | while IFS= read -r name; do
+          grep -oE 'path = Cores/[^;]+\\.xcframework;' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" \
+            | sed -E 's/^path = Cores\\///; s/;$//' | sort -u \
+            | while IFS= read -r name; do
                 if [[ ! -d "$TEXEL_ROOT/Cores/$name" ]]; then echo "MISSING $name"; fi
               done | tee "$RUNNER_TEMP/missing-frameworks.txt"
+
+          if [[ -s "$RUNNER_TEMP/missing-frameworks.txt" ]]; then
+            echo "::error::Texel project references frameworks that are still missing."
+            cat "$RUNNER_TEMP/missing-frameworks.txt"
+            exit 1
+          fi
 
           {
             echo "Texel source: 1.0.5"
