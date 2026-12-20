@@ -1,0 +1,94 @@
+name: Build Texel pilot frameworks (mGBA + Archive)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-pilot:
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+      - name: Download and verify Texel 1.0.5 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" --output "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/Texel-1.0.5-source.tar.gz" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/texel-source"
+          tar -xzf "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz" -C "$RUNNER_TEMP/texel-source"
+          TEXEL_ROOT="$(find "$RUNNER_TEMP/texel-source" -type f -name project.yml -print -quit | xargs dirname)"
+          test -n "$TEXEL_ROOT"
+          echo "TEXEL_ROOT=$TEXEL_ROOT" >> "$GITHUB_ENV"
+          echo "Texel source root: $TEXEL_ROOT"
+          find "$TEXEL_ROOT/Tools" -maxdepth 1 -type f -name 'build_*' -print | sort
+
+      - name: Install build prerequisites
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache: false
+
+      - name: Install CMake and Ninja
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install cmake ninja
+          cmake --version
+          go version
+          xcodebuild -version
+
+      - name: Inspect pilot build scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          echo "=== build_archive_reader.sh ==="
+          sed -n '1,260p' Tools/build_archive_reader.sh
+          echo "=== build_core_mgba.sh ==="
+          sed -n '1,320p' Tools/build_core_mgba.sh
+
+      - name: Build TexelArchive framework
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          bash Tools/build_archive_reader.sh
+          find . -name 'TexelArchive.xcframework' -print
+
+      - name: Build mGBA framework
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          bash Tools/build_core_mgba.sh
+          find . -name 'mgba_libretro.xcframework' -print
+
+      - name: Validate generated frameworks
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          mkdir -p "$RUNNER_TEMP/pilot-frameworks"
+          for framework in TexelArchive.xcframework mgba_libretro.xcframework; do
+            path="$(find . -type d -name "$framework" -print -quit)"
+            if [[ -z "$path" ]]; then
+              echo "::error::Missing expected framework: $framework"
+              exit 1
+            fi
+            echo "=== $path ==="
+            plutil -lint "$path/Info.plist"
+            /usr/libexec/PlistBuddy -c 'Print :AvailableLibraries' "$path/Info.plist"
+            ditto "$path" "$RUNNER_TEMP/pilot-frameworks/$framework"
+          done
+
+      - name: Upload pilot frameworks
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-pilot-frameworks-mgba-archive
+          path: ${{ runner.temp }}/pilot-frameworks
+          if-no-files-found: warn
+          retention-days: 14
