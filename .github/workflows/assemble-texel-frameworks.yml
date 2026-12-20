@@ -2,6 +2,9 @@ name: Assemble Texel frameworks
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/assemble-texel-frameworks.yml'
 
 permissions:
   actions: read
