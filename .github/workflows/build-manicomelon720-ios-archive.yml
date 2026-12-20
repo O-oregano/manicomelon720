@@ -106,6 +106,7 @@ jobs:
           path: |
             ${{ runner.temp }}/manicomelon720.xcarchive
             ${{ runner.temp }}/xcodebuild-archive.log
+            ${{ runner.temp }}/playjs-diagnostics.txt
             ${{ runner.temp }}/assembled/FRAMEWORK-ASSEMBLY-REPORT.txt
           if-no-files-found: warn
           retention-days: 14
