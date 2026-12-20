@@ -55,10 +55,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The public mirror is indexed as mirrors/melonx (lowercase).
-          # Verify its remote HEAD before rewriting the upstream URL.
-          git ls-remote https://git.aocro.com/mirrors/melonx.git HEAD
-          git config --global url."https://git.aocro.com/mirrors/melonx.git".insteadOf "https://starforgejo.dev/projects/MeloNX.git"
+          # Use the current canonical MeloNX repository on the Ryujinx Forgejo host.
+          # Verify access before mapping Texel's legacy upstream URL.
+          git ls-remote https://git.ryujinx.app/melonx/emu.git HEAD
+          git config --global url."https://git.ryujinx.app/melonx/emu.git".insteadOf "https://starforgejo.dev/projects/MeloNX.git"
           git config --global --get-regexp '^url\\.'
 
       - name: Build TexelSwitch and FFmpeg frameworks using official Texel script
