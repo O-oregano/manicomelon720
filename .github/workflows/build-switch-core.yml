@@ -24,6 +24,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz" -C "$RUNNER_TEMP/texel-source"
           ROOT="$(find "$RUNNER_TEMP/texel-source" -maxdepth 2 -name Texel.xcodeproj -type d -print -quit | xargs dirname)"
           test -n "$ROOT"
+          printf '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }\n' > "$ROOT/global.json"
           echo "TEXEL_ROOT=$ROOT" >> "$GITHUB_ENV"
 
       - name: Install .NET 10
@@ -37,12 +38,15 @@ jobs:
           set -euo pipefail
           brew install cmake ninja pkg-config python
           xcodebuild -version
+          dotnet --version
+          dotnet --list-sdks
           dotnet --info
 
       - name: Install .NET mobile library builder workload
         shell: bash
         run: |
           set -euo pipefail
+          test "$(dotnet --version | cut -d. -f1)" = "10"
           dotnet workload install mobile-librarybuilder
           dotnet workload list
 
