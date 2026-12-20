@@ -25,6 +25,14 @@ jobs:
           test -n "$SCRIPT"
           echo "SCRIPT=$SCRIPT"
           nl -ba "$SCRIPT" | sed -n '1,280p'
+          PREP="$(find "$RUNNER_TEMP/src" -path '*/Tools/switch-core/prepare-melonx.sh' -print -quit)"
+          if [ -n "$PREP" ]; then
+            echo "PREP=$PREP"
+            nl -ba "$PREP" | sed -n '1,320p'
+          else
+            echo "ERROR: prepare-melonx.sh not found"
+            exit 1
+          fi
           echo "::group::Switch and FFmpeg source references"
           grep -RniE 'MeloNX|Ryujinx|libavcodec|libavutil|libswresample|TexelSwitch|git clone|git fetch' "$(dirname "$SCRIPT")" | head -240 || true
           echo "::endgroup::"
