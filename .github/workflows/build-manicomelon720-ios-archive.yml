@@ -1,0 +1,81 @@
+name: Build manicomelon720 iOS archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      assembly_run_id:
+        description: Successful framework assembly workflow run ID
+        required: true
+        default: "50574585499"
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  archive:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Download verified Texel 1.0.5 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" -o "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/Texel-1.0.5-source.tar.gz" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/texel-source"
+          tar -xzf "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz" -C "$RUNNER_TEMP/texel-source"
+          ROOT="$(find "$RUNNER_TEMP/texel-source" -maxdepth 3 -name Texel.xcodeproj -type d -print -quit | xargs dirname)"
+          test -n "$ROOT"
+          echo "TEXEL_ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "Using source at $ROOT"
+
+      - name: Download assembled frameworks
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.assembly_run_id }}
+          name: manicomelon720-assembled-frameworks
+          path: ${{ runner.temp }}/assembled
+
+      - name: Install all assembled frameworks and resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$RUNNER_TEMP/assembled/Cores"
+          rm -rf "$TEXEL_ROOT/Cores"
+          ditto "$RUNNER_TEMP/assembled/Cores" "$TEXEL_ROOT/Cores"
+          test "$(find "$TEXEL_ROOT/Cores" -maxdepth 1 -type d -name '*.xcframework' | wc -l | tr -d ' ')" -eq 20
+          echo "Framework count: $(find "$TEXEL_ROOT/Cores" -maxdepth 1 -type d -name '*.xcframework' | wc -l)"
+          echo "=== Bundle and deployment settings ==="
+          grep -nE 'PRODUCT_BUNDLE_IDENTIFIER|IPHONEOS_DEPLOYMENT_TARGET|SWIFT_VERSION' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" | head -100 || true
+          echo "=== Scheme list ==="
+          xcodebuild -list -project "$TEXEL_ROOT/Texel.xcodeproj"
+
+      - name: Build unsigned iOS archive (iOS 18 minimum)
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project "$TEXEL_ROOT/Texel.xcodeproj" \
+            -scheme Texel \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/manicomelon720.xcarchive" \
+            IPHONEOS_DEPLOYMENT_TARGET=18.0 \
+            CODE_SIGNING_ALLOWED=NO \
+            archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild-archive.log"
+
+      - name: Upload archive and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manicomelon720-ios-unsigned-archive
+          path: |
+            ${{ runner.temp }}/manicomelon720.xcarchive
+            ${{ runner.temp }}/xcodebuild-archive.log
+            ${{ runner.temp }}/assembled/FRAMEWORK-ASSEMBLY-REPORT.txt
+          if-no-files-found: warn
+          retention-days: 14
