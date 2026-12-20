@@ -2,6 +2,9 @@ name: Build Texel pilot frameworks (mGBA + Archive)
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-texel-pilot-frameworks.yml'
 
 permissions:
   contents: read
