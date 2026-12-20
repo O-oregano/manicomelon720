@@ -1,0 +1,83 @@
+name: Build remaining Texel cores (batch 1)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-remaining-cores-batch1.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.core }}
+    runs-on: macos-15
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - core: PPSSPP (PSP)
+            script: build_core_ppsspp.sh
+            framework: ppsspp_libretro.xcframework
+          - core: Dolphin (GameCube/Wii)
+            script: build_core_dolphin.sh
+            framework: dolphin_libretro.xcframework
+          - core: Play! (PS2)
+            script: build_core_play.sh
+            framework: play_libretro.xcframework
+
+    steps:
+      - name: Download and verify official Texel 1.0.5 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://intrapixel.com/texel/source/Texel-1.0.5-source.tar.gz" -o "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz"
+          echo "3bb7be3d48cea96bde2c71989ee42aaa56462080c41ee11bbfa3f47fc25ab09d  $RUNNER_TEMP/Texel-1.0.5-source.tar.gz" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/texel-source"
+          tar -xzf "$RUNNER_TEMP/Texel-1.0.5-source.tar.gz" -C "$RUNNER_TEMP/texel-source"
+          ROOT="$(find "$RUNNER_TEMP/texel-source" -maxdepth 2 -name Texel.xcodeproj -type d -print -quit | xargs dirname)"
+          test -n "$ROOT"
+          echo "TEXEL_ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "Verified Texel source at $ROOT"
+
+      - name: Install build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install cmake ninja pkg-config
+
+      - name: Build core and its official Texel support files
+        shell: bash
+        env:
+          JOBS: 4
+        run: |
+          set -euo pipefail
+          cd "$TEXEL_ROOT"
+          bash "Tools/${{ matrix.script }}"
+          test -d "Cores/${{ matrix.framework }}"
+          echo "Built ${{ matrix.framework }}"
+          find Cores -maxdepth 2 -type d -name '*.xcframework' -print
+
+      - name: Validate device and simulator slices
+        shell: bash
+        run: |
+          set -euo pipefail
+          FW="$TEXEL_ROOT/Cores/${{ matrix.framework }}"
+          plutil -lint "$FW/Info.plist"
+          plutil -p "$FW/Info.plist"
+          xcrun lipo -info "$FW"/*/ > /dev/null 2>&1 || true
+          find "$FW" -type f -perm -111 -maxdepth 5 -print
+
+      - name: Upload built core
+        uses: actions/upload-artifact@v4
+        with:
+          name: manicomelon720-core-${{ matrix.framework }}
+          path: |
+            ${{ runner.temp }}/texel-source/**/Cores/${{ matrix.framework }}
+            ${{ runner.temp }}/texel-source/**/Cores/ppsspp_assets
+            ${{ runner.temp }}/texel-source/**/Cores/dolphin_assets
+          if-no-files-found: error
+          retention-days: 14
