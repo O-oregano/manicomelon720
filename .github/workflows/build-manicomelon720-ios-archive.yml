@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   archive:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - name: Download verified Texel 1.0.5 source
@@ -125,6 +125,14 @@ jobs:
           test -f "$TARGET/Contents.json"
           echo "Prepared app icon catalog: $TARGET"
           cat "$TARGET/Contents.json"
+
+      - name: Verify Xcode toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -showsdks
+          xcrun --sdk iphoneos --show-sdk-version
 
       - name: Build unsigned iOS archive (iOS 18 minimum)
         shell: bash
