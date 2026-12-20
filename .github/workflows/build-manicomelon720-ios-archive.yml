@@ -102,6 +102,30 @@ jobs:
           fi
           grep -n 'playjs' "$PROJECT" | head -20 || true
 
+      - name: Repair missing Texel app icon catalog name
+        shell: bash
+        run: |
+          set -euo pipefail
+          ASSETS="$TEXEL_ROOT/Texel/Resources/Assets.xcassets"
+          test -d "$ASSETS"
+          echo "=== Existing app icon catalogs ==="
+          find "$ASSETS" -maxdepth 2 -type d -name '*.appiconset' -print | sort
+          echo "=== App icon build settings ==="
+          grep -nE 'ASSETCATALOG_COMPILER_APPICON_NAME|ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj" || true
+          TARGET="$ASSETS/Texel.appiconset"
+          if [[ ! -d "$TARGET" ]]; then
+            SOURCE="$(find "$ASSETS" -maxdepth 2 -type d -name '*.appiconset' ! -path "$TARGET" -print | sort | head -1)"
+            if [[ -z "$SOURCE" ]]; then
+              echo "No existing app icon catalog found; refusing to invent an icon asset." >&2
+              exit 1
+            fi
+            echo "Using existing icon catalog: $SOURCE"
+            ditto "$SOURCE" "$TARGET"
+          fi
+          test -f "$TARGET/Contents.json"
+          echo "Prepared app icon catalog: $TARGET"
+          cat "$TARGET/Contents.json"
+
       - name: Build unsigned iOS archive (iOS 18 minimum)
         shell: bash
         run: |
