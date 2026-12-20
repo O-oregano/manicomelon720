@@ -55,10 +55,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Use the current canonical MeloNX repository on the Ryujinx Forgejo host.
-          # Verify access before mapping Texel's legacy upstream URL.
-          git ls-remote https://git.ryujinx.app/melonx/emu.git HEAD
-          git config --global url."https://git.ryujinx.app/melonx/emu.git".insteadOf "https://starforgejo.dev/projects/MeloNX.git"
+          # The Ryujinx host redirects this repository to its StarForgejo project URL.
+          # Test the exact project URL without adding a .git suffix.
+          git ls-remote https://starforgejo.dev/projects/MeloNX HEAD
+          git config --global url."https://starforgejo.dev/projects/MeloNX".insteadOf "https://starforgejo.dev/projects/MeloNX.git"
           git config --global --get-regexp '^url\\.'
 
       - name: Build TexelSwitch and FFmpeg frameworks using official Texel script
