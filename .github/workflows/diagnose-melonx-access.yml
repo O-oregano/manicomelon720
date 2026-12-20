@@ -1,0 +1,44 @@
+name: Diagnose MeloNX source access
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/diagnose-melonx-access.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe StarForgejo web, Git smart HTTP, API and source archives
+        shell: bash
+        run: |
+          set -u
+          BASE="https://starforgejo.dev/projects/MeloNX"
+          probe() {
+            label="$1"
+            url="$2"
+            code="$(curl --silent --show-error --location --max-time 25 \
+              -A "Mozilla/5.0 (compatible; manicomelon720-source-check/1.0)" \
+              -H "Accept: application/json, text/html, application/octet-stream, */*" \
+              -o "$RUNNER_TEMP/probe-body" -w "%{http_code}" "$url" || true)"
+            bytes="$(wc -c < "$RUNNER_TEMP/probe-body" 2>/dev/null | tr -d ' ' || echo 0)"
+            printf '%-28s HTTP=%s bytes=%s URL=%s\n' "$label" "${code:-000}" "${bytes:-0}" "$url"
+            if [ "${code:-000}" = "200" ]; then
+              case "$label" in
+                "repo API") head -c 1200 "$RUNNER_TEMP/probe-body"; echo ;;
+                "web page") grep -Eo 'default_branch[^,}<]+' "$RUNNER_TEMP/probe-body" | head -3 || true ;;
+              esac
+            fi
+          }
+          probe "web page" "$BASE"
+          probe "git smart HTTP" "$BASE.git/info/refs?service=git-upload-pack"
+          probe "repo API" "https://starforgejo.dev/api/v1/repos/projects/MeloNX"
+          probe "main archive" "$BASE/archive/refs/heads/main.zip"
+          probe "master archive" "$BASE/archive/refs/heads/master.zip"
+          probe "main tarball" "$BASE/archive/refs/heads/main.tar.gz"
+          probe "master tarball" "$BASE/archive/refs/heads/master.tar.gz"
