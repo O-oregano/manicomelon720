@@ -22,7 +22,7 @@ El commit se fija para que el build sea reproducible. Las actualizaciones upstre
 - Por esa diferencia, XeniOS no se puede integrar como un componente cargable en el mismo binario de Texel manteniendo compatibilidad con iOS 18.
 - El iPhone 17 Pro con iOS 27.3 supera el mínimo declarado, pero esto no garantiza compatibilidad de todos los juegos ni rendimiento.
 - Para ejecutar juegos, XeniOS requiere JIT. Su documentación actual también exige StikDebug y LocalDevVPN; la disponibilidad y compatibilidad de esos componentes debe comprobarse en el dispositivo antes de prometer ejecución.
-- La primera entrega de CI será un IPA independiente sin credenciales ni firma de distribución, para validar la compilación y el empaquetado. La instalación y el arranque se probarán aparte.
+- La primera entrega de CI será un IPA independiente con firma ad-hoc y entitlements de XeniOS, preparado para volver a firmarse con el método de instalación elegido. No contiene certificados personales ni firma de distribución. La instalación y el arranque se probarán aparte.
 
 ## Fases
 
