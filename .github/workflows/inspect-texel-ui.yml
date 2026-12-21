@@ -34,12 +34,19 @@ jobs:
           OUT="$RUNNER_TEMP/texel-ui-inspection"
           mkdir -p "$OUT"
           python3 - <<'PY'
-          import os, re
+          import os
+          import re
           from pathlib import Path
+
           root = Path(os.environ["TEXEL_ROOT"])
           out = Path(os.environ["RUNNER_TEMP"]) / "texel-ui-inspection"
           files = sorted((root / "Texel").rglob("*.swift"))
-          pattern = re.compile(r"@main|struct .*App: App|WindowGroup|NavigationStack|NavigationSplitView|fileImporter|UIDocumentPicker|HomeView|LibraryView|PlayerView|navigationDestination|sheet\\(")
+          # Match navigation and import symbols without fragile parenthesis escaping.
+          pattern = re.compile(
+              r"@main|struct .*App: App|WindowGroup|NavigationStack|"
+              r"NavigationSplitView|fileImporter|UIDocumentPicker|HomeView|"
+              r"LibraryView|PlayerView|navigationDestination|sheet"
+          )
           report = ["# Texel UI entry points", "", f"Swift files scanned: {len(files)}", ""]
           for path in files:
               lines = path.read_text(errors="replace").splitlines()
@@ -49,18 +56,23 @@ jobs:
               report += [f"## {path.relative_to(root)}", ""]
               selected = set()
               for i in hits:
-                  selected.update(range(max(0, i-8), min(len(lines), i+13)))
+                  selected.update(range(max(0, i - 8), min(len(lines), i + 13)))
               last = -2
               for i in sorted(selected):
                   if i != last + 1:
                       report.append("...")
-                  report.append(f"{i+1}: {lines[i]}")
+                  report.append(f"{i + 1}: {lines[i]}")
                   last = i
               report.append("")
-          (out / "ui-entry-points.md").write_text("\\n".join(report))
-          print(f"Inspected {len(files)} Swift files.")
+          (out / "ui-entry-points.md").write_text("\n".join(report))
+          swift_and_plist = sorted(
+              str(path.relative_to(root))
+              for path in (root / "Texel").rglob("*")
+              if path.is_file() and path.suffix in {".swift", ".plist"}
+          )
+          (out / "swift-and-plist-file-list.txt").write_text("\n".join(swift_and_plist))
+          print(f"Inspected {len(files)} Swift files; found {len(report)} report lines.")
           PY
-          find "$TEXEL_ROOT/Texel" -maxdepth 3 -type f \\( -name '*.swift' -o -name '*.plist' \\) | sed "s|$TEXEL_ROOT/||" | sort > "$OUT/swift-and-plist-file-list.txt"
 
       - name: Upload inspection report
         uses: actions/upload-artifact@v4
