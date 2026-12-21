@@ -144,17 +144,27 @@ jobs:
           test -d "$ICON_COMPOSER"
           test ! -e "$ASSETS/Texel.appiconset"
           ICON_BACKUP="$RUNNER_TEMP/Texel.icon.disabled"
+          ALTERNATES_BACKUP="$RUNNER_TEMP/Texel-alternate-icons.disabled"
           mv "$ICON_COMPOSER" "$ICON_BACKUP"
+          # Keep only the temporary raster primary icon in the asset catalog.
+          # The alternate icon sets are excluded from this CI archive because
+          # actool fails while exporting them on the GitHub macOS runner.
+          if [ -d "$ASSETS/AppIcons" ]; then
+            mv "$ASSETS/AppIcons" "$ALTERNATES_BACKUP"
+          fi
           cp -R "$FALLBACK_SOURCE" "$ASSETS/Texel.appiconset"
           restore_icon_assets() {
             rm -rf "$ASSETS/Texel.appiconset"
             if [ -d "$ICON_BACKUP" ]; then
               mv "$ICON_BACKUP" "$ICON_COMPOSER"
             fi
+            if [ -d "$ALTERNATES_BACKUP" ]; then
+              mv "$ALTERNATES_BACKUP" "$ASSETS/AppIcons"
+            fi
           }
           trap restore_icon_assets EXIT
-          echo "Temporarily using TexelDaylight raster assets as the primary icon for CI."
-          echo "The source Texel.icon asset is restored when this step exits."
+          echo "Temporarily using TexelDaylight as the only app icon for CI."
+          echo "Texel.icon and all alternate icon sets are restored when this step exits."
           xcodebuild \
             -project "$TEXEL_ROOT/Texel.xcodeproj" \
             -scheme Texel \
@@ -163,6 +173,7 @@ jobs:
             -archivePath "$RUNNER_TEMP/Texel-XeniOS.xcarchive" \
             IPHONEOS_DEPLOYMENT_TARGET=26.0 \
             ASSETCATALOG_COMPILER_APPICON_NAME="Texel" \
+            ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES="" \
             LD_RUNPATH_SEARCH_PATHS='$(inherited) @executable_path/Frameworks @loader_path/Frameworks' \
             CODE_SIGNING_ALLOWED=NO \
             archive 2>&1 | tee "$RUNNER_TEMP/texel-xenios-archive.log"
