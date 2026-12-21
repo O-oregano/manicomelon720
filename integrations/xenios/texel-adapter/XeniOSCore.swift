@@ -6,6 +6,11 @@ import UIKit
 /// Add this file and the C++ bridge framework to Texel's iOS target when integrating the engine.
 @MainActor
 final class XeniOSCore {
+    /// True when the integration build embeds the XeniOS dynamic framework.
+    static var isInstalled: Bool {
+        let binary = Bundle.main.bundleURL.appendingPathComponent("Frameworks/XeniOS.framework/XeniOS")
+        return FileManager.default.fileExists(atPath: binary.path)
+    }
     enum CoreError: LocalizedError {
         case missingFramework
         case missingSymbol(String)
