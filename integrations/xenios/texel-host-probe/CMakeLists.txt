@@ -5,6 +5,10 @@ add_library(xenia-texel-host STATIC
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/app/windowed_app_context_ios.mm"
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/shared/ios_alert_actions.mm"
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/game/file_picker_ios.mm"
+  # Native iOS window/surface implementation reused by the Texel-owned view.
+  "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/game/ios_metal_view.mm"
+  "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/game/surface_ios.mm"
+  "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/game/window_ios.mm"
   ios_host_warning_stub.cc
 )
 target_include_directories(xenia-texel-host PUBLIC
@@ -44,6 +48,7 @@ target_link_libraries(xenia-texel-host PUBLIC
   "-framework MetalKit"
   "-framework QuartzCore"
   "-framework Security"
+  "-framework UIKit"
   "-framework UniformTypeIdentifiers"
 )
 xe_target_defaults(xenia-texel-host)
