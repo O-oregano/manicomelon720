@@ -44,6 +44,24 @@ jobs:
           test -d "$RUNNER_TEMP/Texel/Texel.xcodeproj"
           echo "TEXEL_ROOT=$RUNNER_TEMP/Texel" >> "$GITHUB_ENV"
           echo "Texel commit: $(git -C "$RUNNER_TEMP/Texel" rev-parse HEAD)"
+          # Xcode 26.3 lacks GeometryProxy.reservedRegions(kind:); temporarily
+          # disable notch cutout calculations in this CI-only source checkout.
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          source = Path(os.environ["TEXEL_ROOT"]) / "Texel/Emulation/PlayerView.swift"
+          content = source.read_text()
+          replacements = {
+              "let cutouts = geo.reservedRegions(kind: .occlusion).map(\\.frame)": "let cutouts: [CGRect] = []",
+              "let cutouts = proxy.reservedRegions(kind: .occlusion).map(\\.frame).filter { $0.width > 1 && $0.height > 1 }": "let cutouts: [CGRect] = []",
+              "let right = proxy.reservedRegions(kind: .occlusion).map(\\.frame).filter { $0.midX > size.width / 2 }": "let right: [CGRect] = []",
+          }
+          for old, new in replacements.items():
+              if old not in content: raise SystemExit("Expected SwiftUI expression not found: " + old)
+              content = content.replace(old, new)
+          source.write_text(content)
+          print("Applied Xcode 26.3 GeometryProxy compatibility patch.")
+          PY
 
       - name: Download verified XeniOS framework artifact
         uses: actions/download-artifact@v4
@@ -163,14 +181,27 @@ jobs:
           ALTERNATES_BACKUP="$RUNNER_TEMP/Texel-alternate-icons.disabled"
           # Replace the Icon Composer asset with a raster primary icon only in CI.
           cp -R "$FALLBACK_SOURCE" "$ASSETS/Texel.appiconset"
-          # The pinned Texel checkout references five absent SVG files in these image sets.
-          # Remove only these broken decorative sets from the CI copy so actool can finish.
-          rm -rf \
-            "$ASSETS/TexelRearIndigo.imageset" \
-            "$ASSETS/TexelLeftViolet.imageset" \
-            "$ASSETS/TexelRightBlue.imageset" \
-            "$ASSETS/TexelFrontAqua.imageset" \
-            "$ASSETS/TexelFloatingMint.imageset"
+          # Keep image sets so Xcode generates their ImageResource symbols.
+          # Create transparent SVG placeholders only for absent referenced files.
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import os
+          assets = Path(os.environ["TEXEL_ROOT"]) / "Texel/Resources/Assets.xcassets"
+          names = ["TexelRearIndigo", "TexelLeftViolet", "TexelRightBlue", "TexelFrontAqua", "TexelFloatingMint"]
+          svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"></svg>\n'
+          for name in names:
+              folder = assets / (name + ".imageset")
+              manifest = folder / "Contents.json"
+              if not manifest.is_file(): raise SystemExit("Missing asset manifest: " + str(manifest))
+              data = json.loads(manifest.read_text())
+              for item in data.get("images", []):
+                  filename = item.get("filename")
+                  if filename and not (folder / filename).exists():
+                      if Path(filename).suffix.lower() != ".svg": raise SystemExit("Unexpected missing non-SVG asset: " + str(folder / filename))
+                      (folder / filename).write_text(svg)
+                      print("Created transparent placeholder: " + name + "/" + filename)
+          PY
           mv "$ICON_COMPOSER" "$ICON_BACKUP"
           if [ -d "$ASSETS/AppIcons" ]; then
             mv "$ASSETS/AppIcons" "$ALTERNATES_BACKUP"
