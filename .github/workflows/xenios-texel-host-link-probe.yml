@@ -84,7 +84,7 @@ jobs:
               third_party/DirectXShaderCompiler|third_party/mesa) continue ;;
             esac
             modules+=("$path")
-          done < <(git config -f .gitmodules --get-regexp '\\.path$' | cut -d' ' -f2-)
+          done < <(git config -f .gitmodules --get-regexp "path$" | awk '{print $2}')
           jobs="$(sysctl -n hw.ncpu)"
           if [ "${#modules[@]}" -gt 0 ]; then
             git submodule update --init --depth=1 -j"$jobs" -- "${modules[@]}"
