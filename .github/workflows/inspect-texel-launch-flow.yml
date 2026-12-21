@@ -38,7 +38,8 @@ jobs:
           out = Path(os.environ["RUNNER_TEMP"]) / "texel-launch-inspection"
           source_root = root / "Texel"
           names = {"FilePicker.swift", "GameImporter.swift", "GameLaunch.swift",
-                   "HomeView.swift", "PlayerView.swift"}
+                   "HomeView.swift", "PlayerView.swift", "GameDetailView.swift",
+                   "LibraryStore.swift"}
           matches = sorted(p for p in source_root.rglob("*.swift") if p.name in names)
           report = [
               "# Texel import and launch source inspection",
@@ -54,11 +55,14 @@ jobs:
                          f"Saved full source as {path.stem}.swift.txt", ""]
           if not matches:
               raise SystemExit("None of the expected Swift source files were found")
-          keywords = ("fileImporter", "startAccessingSecurityScopedResource",
+          keywords = ("enum GameSystem", "struct GameSystem", "enum RomIdentifier",
+                      "struct RomIdentifier", "class RomIdentifier", "RomIdentifier.system",
+                      "fileImporter", "startAccessingSecurityScopedResource",
                       "stopAccessingSecurityScopedResource", "GameLaunch",
                       "launchGame", "launch(", "fileURL", "gameURL",
                       "supportedContentTypes", "UTType", ".xbox", "xbox360",
-                      "PlayerView", "navigationDestination")
+                      "PlayerView", "navigationDestination", "func play(",
+                      "func addGames", "func import", "case .xbox", "xbox360", ".zar")
           report += ["## Import and launch symbol matches", ""]
           for path in sorted(source_root.rglob("*.swift")):
               lines = path.read_text(errors="replace").splitlines()
