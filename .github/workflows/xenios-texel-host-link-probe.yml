@@ -1,0 +1,152 @@
+name: XeniOS Texel host link probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/xenios-host-link-probe
+    paths:
+      - "integrations/xenios/texel-host-probe/**"
+      - ".github/workflows/xenios-texel-host-link-probe.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xenios-texel-host-link-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-arm64-link:
+    name: Build C ABI host and link smoke executable
+    runs-on: xcode-27
+    timeout-minutes: 360
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned XeniOS source
+        uses: actions/checkout@v4
+        with:
+          repository: xenios-jp/XeniOS
+          ref: ab7a8608fc9953f947c94114650cd7b50df20c10
+          path: xenios
+          fetch-depth: 0
+          submodules: false
+
+      - name: Select Xcode 27
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$xcode" ]; then
+            echo "::error::Xcode 27 was not found on this runner."
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install Metal Toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if sudo xcodebuild -downloadComponent MetalToolchain; then
+              xcrun --sdk iphoneos metal --version
+              exit 0
+            fi
+            if [ "$attempt" -lt 5 ]; then sleep "$((attempt * 30))"; fi
+          done
+          exit 1
+
+      - name: Cache Slang shader compiler
+        id: cache-slang
+        uses: actions/cache@v4
+        with:
+          path: xenios/.slang
+          key: ${{ runner.os }}-${{ runner.arch }}-xenios-slang-2026.8
+
+      - name: Download Slang
+        if: steps.cache-slang.outputs.cache-hit != 'true'
+        working-directory: xenios
+        run: ./xenia-build.py slang
+
+      - name: Set up Apple dependencies and data
+        working-directory: xenios
+        shell: bash
+        run: |
+          set -euo pipefail
+          modules=()
+          while read -r path; do
+            case "$path" in
+              third_party/DirectXShaderCompiler|third_party/mesa) continue ;;
+            esac
+            modules+=("$path")
+          done < <(git config -f .gitmodules --get-regexp "path$" | awk '{print $2}')
+          jobs="$(sysctl -n hw.ncpu)"
+          if [ "${#modules[@]}" -gt 0 ]; then
+            git submodule update --init --depth=1 -j"$jobs" -- "${modules[@]}"
+            git submodule update --init --recursive --depth=1 -j"$jobs" -- third_party/boost_context/context
+            # wxWidgets contains its own PCRE submodule; initialize it recursively.
+            git submodule update --init --recursive --depth=1 -j"$jobs" -- third_party/wxWidgets
+          fi
+          ./xenia-build.py fetchdata
+
+      - name: Build native shader compiler
+        working-directory: xenios
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool=host-tool/xenia-shader-cc
+          if [ ! -x "$tool" ]; then
+            cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DXENIA_ENABLE_LTO=OFF
+            cmake --build build-host --target xenia-shader-cc
+            built="$(find build-host -type f -name xenia-shader-cc -perm -u+x -print -quit)"
+            test -n "$built"
+            mkdir -p host-tool
+            cp "$built" "$tool"
+          fi
+          echo "XENIA_SHADER_CC=$GITHUB_WORKSPACE/xenios/$tool" >> "$GITHUB_ENV"
+
+      - name: Prepare Metal shader headers
+        uses: ./xenios/.github/actions/apple-shaders
+        with:
+          build-dir: xenios/build-ios
+
+      - name: Configure XeniOS plus Texel host probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -R integrations/xenios/texel-host-probe xenios/texel-host-probe
+          printf '\nadd_subdirectory("${PROJECT_SOURCE_DIR}/texel-host-probe")\n' >> xenios/CMakeLists.txt
+          cmake -S xenios -B xenios/build-ios -G "Ninja Multi-Config" \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 \
+            -DCMAKE_CONFIGURATION_TYPES=Release \
+            -DXENIA_ENABLE_LTO=OFF \
+            -DXENIA_BUILD_IOS_TRACE_APP=OFF \
+            -DXENIA_IOS_COMPATIBILITY_DATA_DIR="$GITHUB_WORKSPACE/xenios/build/data_repos/game-compatibility" \
+            -DXENIA_IOS_HOST_SHADER_COMPILER="$XENIA_SHADER_CC"
+
+      - name: Compile and link C ABI host smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake --build xenios/build-ios --config Release --target xenia-texel-host-smoke --parallel 4 2>&1 | tee "$RUNNER_TEMP/xenia-texel-host-link.log"
+          echo "XENIOS_TEXEL_HOST_LINKED=YES" | tee "$RUNNER_TEMP/xenia-texel-host-result.txt"
+
+      - name: Upload link probe report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xenios-texel-host-link-probe
+          path: |
+            ${{ runner.temp }}/xenia-texel-host-link.log
+            ${{ runner.temp }}/xenia-texel-host-result.txt
+            xenios/build-ios/CMakeCache.txt
+          if-no-files-found: warn
+          retention-days: 14
