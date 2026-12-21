@@ -1,0 +1,90 @@
+name: Inspect Texel game import and launch flow
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/xenios-zar-launch-flow
+    paths:
+      - ".github/workflows/inspect-texel-launch-flow.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-launch-flow:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - name: Clone pinned Texel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://git.intrapixel.com/texel/Texel.git "$RUNNER_TEMP/Texel"
+          git -C "$RUNNER_TEMP/Texel" checkout adb03092da2fec7919fa73d64512d538eb02097a
+          echo "TEXEL_ROOT=$RUNNER_TEMP/Texel" >> "$GITHUB_ENV"
+
+      - name: Inspect importer, library and launch dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/texel-launch-inspection"
+          mkdir -p "$OUT"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["TEXEL_ROOT"])
+          out = Path(os.environ["RUNNER_TEMP"]) / "texel-launch-inspection"
+          source_root = root / "Texel"
+          names = {"FilePicker.swift", "GameImporter.swift", "GameLaunch.swift",
+                   "HomeView.swift", "PlayerView.swift"}
+          matches = sorted(p for p in source_root.rglob("*.swift") if p.name in names)
+          report = [
+              "# Texel import and launch source inspection",
+              "",
+              "Pinned Texel revision: adb03092da2fec7919fa73d64512d538eb02097a",
+              ""
+          ]
+          for path in matches:
+              relative = path.relative_to(root)
+              data = path.read_text(errors="replace")
+              (out / (path.stem + ".swift.txt")).write_text(data)
+              report += [f"## {relative}", "", f"Lines: {len(data.splitlines())}",
+                         f"Saved full source as {path.stem}.swift.txt", ""]
+          if not matches:
+              raise SystemExit("None of the expected Swift source files were found")
+          keywords = ("fileImporter", "startAccessingSecurityScopedResource",
+                      "stopAccessingSecurityScopedResource", "GameLaunch",
+                      "launchGame", "launch(", "fileURL", "gameURL",
+                      "supportedContentTypes", "UTType", ".xbox", "xbox360",
+                      "PlayerView", "navigationDestination")
+          report += ["## Import and launch symbol matches", ""]
+          for path in sorted(source_root.rglob("*.swift")):
+              lines = path.read_text(errors="replace").splitlines()
+              hits = [(i, line) for i, line in enumerate(lines)
+                      if any(word.lower() in line.lower() for word in keywords)]
+              if not hits:
+                  continue
+              report += [f"### {path.relative_to(root)}", ""]
+              selected = set()
+              for i, _ in hits:
+                  selected.update(range(max(0, i - 5), min(len(lines), i + 8)))
+              last = -2
+              for i in sorted(selected):
+                  if i != last + 1:
+                      report.append("...")
+                  report.append(f"{i + 1}: {lines[i]}")
+                  last = i
+              report.append("")
+          (out / "inspection.md").write_text("\n".join(report))
+          print(f"Captured {len(matches)} expected source files and matching launch/import symbols.")
+          PY
+
+      - name: Upload source inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-import-launch-source-inspection
+          path: ${{ runner.temp }}/texel-launch-inspection
+          if-no-files-found: error
+          retention-days: 7
