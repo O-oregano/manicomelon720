@@ -94,7 +94,7 @@ extern "C" xe_texel_result xe_texel_session_initialize(
   }
 
   try {
-    const X_STATUS setup_status = session->emulator->Setup(
+    const xe::X_STATUS setup_status = session->emulator->Setup(
         session->display_window.get(), nullptr, true,
         [](xe::cpu::Processor* processor) {
           return std::make_unique<xe::apu::phase::PHASEAudioSystem>(processor);
@@ -114,7 +114,7 @@ extern "C" xe_texel_result xe_texel_session_initialize(
     }
 
     session->emulator->MountStandardDrives();
-    const X_STATUS subsystem_status = session->emulator->SetupSubsystems();
+    const xe::X_STATUS subsystem_status = session->emulator->SetupSubsystems();
     if (XFAILED(subsystem_status)) {
       session->emulator->Shutdown();
       return XE_TEXEL_SUBSYSTEM_INIT_FAILED;
