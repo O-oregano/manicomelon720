@@ -186,22 +186,42 @@ jobs:
           # Create transparent SVG placeholders only for absent referenced files.
           python3 - <<'PY'
           import json
-          from pathlib import Path
           import os
+          import struct
+          import zlib
+          from pathlib import Path
+
           assets = Path(os.environ["TEXEL_ROOT"]) / "Texel/Resources/Assets.xcassets"
           names = ["TexelRearIndigo", "TexelLeftViolet", "TexelRightBlue", "TexelFrontAqua", "TexelFloatingMint"]
-          svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"></svg>\n'
+
+          def png_chunk(kind, payload):
+              return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", zlib.crc32(kind + payload) & 0xffffffff)
+
+          # A valid 1x1 transparent RGBA PNG is accepted by actool.
+          png = (b"\\x89PNG\\r\\n\\x1a\\n"
+                 + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0))
+                 + png_chunk(b"IDAT", zlib.compress(b"\\x00\\x00\\x00\\x00\\x00"))
+                 + png_chunk(b"IEND", b""))
+
           for name in names:
               folder = assets / (name + ".imageset")
               manifest = folder / "Contents.json"
-              if not manifest.is_file(): raise SystemExit("Missing asset manifest: " + str(manifest))
+              if not manifest.is_file():
+                  raise SystemExit("Missing asset manifest: " + str(manifest))
               data = json.loads(manifest.read_text())
+              changed = False
               for item in data.get("images", []):
                   filename = item.get("filename")
                   if filename and not (folder / filename).exists():
-                      if Path(filename).suffix.lower() != ".svg": raise SystemExit("Unexpected missing non-SVG asset: " + str(folder / filename))
-                      (folder / filename).write_text(svg)
-                      print("Created transparent placeholder: " + name + "/" + filename)
+                      if Path(filename).suffix.lower() != ".svg":
+                          raise SystemExit("Unexpected missing non-SVG asset: " + str(folder / filename))
+                      replacement = Path(filename).with_suffix(".png").name
+                      (folder / replacement).write_bytes(png)
+                      item["filename"] = replacement
+                      changed = True
+                      print("Created transparent PNG placeholder: " + name + "/" + replacement)
+              if changed:
+                  manifest.write_text(json.dumps(data, indent=2) + "\\n")
           PY
           mv "$ICON_COMPOSER" "$ICON_BACKUP"
           if [ -d "$ASSETS/AppIcons" ]; then
