@@ -1,0 +1,149 @@
+import Darwin
+import Foundation
+import UIKit
+
+/// Swift owner for the opaque XeniOS C ABI session.
+/// Add this file and the C++ bridge framework to Texel's iOS target when integrating the engine.
+@MainActor
+final class XeniOSCore {
+    enum CoreError: LocalizedError {
+        case missingFramework
+        case missingSymbol(String)
+        case engineFailure(String, Int32)
+        case invalidState
+
+        var errorDescription: String? {
+            switch self {
+            case .missingFramework:
+                return "The XeniOS engine framework is not installed in this build."
+            case .missingSymbol(let name):
+                return "The XeniOS engine is missing the symbol \(name)."
+            case .engineFailure(let operation, let code):
+                return "XeniOS \(operation) failed (\(code))."
+            case .invalidState:
+                return "The XeniOS session is not in the required state."
+            }
+        }
+    }
+
+    private typealias ABIVersion = @convention(c) () -> UInt32
+    private typealias Create = @convention(c) (
+        UnsafePointer<CChar>?, UnsafePointer<CChar>?, UnsafePointer<CChar>?,
+        UnsafePointer<CChar>?, UnsafeMutablePointer<OpaquePointer?>?
+    ) -> Int32
+    private typealias Attach = @convention(c) (
+        OpaquePointer?, UnsafeMutableRawPointer?, UnsafeMutableRawPointer?
+    ) -> Int32
+    private typealias Initialize = @convention(c) (OpaquePointer?, UInt8) -> Int32
+    private typealias Launch = @convention(c) (OpaquePointer?, UnsafePointer<CChar>?) -> Int32
+    private typealias Detach = @convention(c) (OpaquePointer?) -> Int32
+    private typealias Destroy = @convention(c) (OpaquePointer?) -> Void
+
+    private let handle: UnsafeMutableRawPointer
+    private let abiVersion: ABIVersion
+    private let createSession: Create
+    private let attachView: Attach
+    private let initializeSession: Initialize
+    private let launchPath: Launch
+    private let detachView: Detach
+    private let destroySession: Destroy
+    private var session: OpaquePointer?
+    private var attached = false
+    private var initialized = false
+
+    /// The engine framework is expected at PrivateFrameworks/XeniOS.framework/XeniOS.
+    init(storagePath: String, contentPath: String, cachePath: String, commandLine: String? = nil) throws {
+        let binary = (Bundle.main.privateFrameworksPath ?? "") + "/XeniOS.framework/XeniOS"
+        guard let loaded = dlopen(binary, RTLD_NOW | RTLD_LOCAL) else {
+            throw CoreError.missingFramework
+        }
+        handle = loaded
+
+        func symbol<T>(_ name: String, as: T.Type) throws -> T {
+            guard let pointer = dlsym(loaded, name) else {
+                throw CoreError.missingSymbol(name)
+            }
+            return unsafeBitCast(pointer, to: T.self)
+        }
+
+        abiVersion = try symbol("xe_texel_abi_version", as: ABIVersion.self)
+        createSession = try symbol("xe_texel_session_create", as: Create.self)
+        attachView = try symbol("xe_texel_session_attach_ios_view", as: Attach.self)
+        initializeSession = try symbol("xe_texel_session_initialize", as: Initialize.self)
+        launchPath = try symbol("xe_texel_session_launch_path", as: Launch.self)
+        detachView = try symbol("xe_texel_session_detach_ios_view", as: Detach.self)
+        destroySession = try symbol("xe_texel_session_destroy", as: Destroy.self)
+
+        guard abiVersion() == 3 else {
+            throw CoreError.engineFailure("ABI version check", Int32(abiVersion()))
+        }
+
+        var created: OpaquePointer?
+        let result = storagePath.withCString { storage in
+            contentPath.withCString { content in
+                cachePath.withCString { cache in
+                    withUnsafeMutablePointer(to: &created) { output in
+                        if let commandLine {
+                            return commandLine.withCString {
+                                createSession($0, storage, content, cache, output)
+                            }
+                        }
+                        return createSession(nil, storage, content, cache, output)
+                    }
+                }
+            }
+        }
+        guard result == 0, let created else {
+            throw CoreError.engineFailure("session creation", result)
+        }
+        session = created
+    }
+
+    /// Call on the UIKit main thread after the surface is in the view hierarchy.
+    func attach(surface: XeniOSSurfaceView, viewController: UIViewController) throws {
+        guard let session, !attached, surface.window != nil else { throw CoreError.invalidState }
+        let result = attachView(
+            session,
+            Unmanaged.passUnretained(surface).toOpaque(),
+            Unmanaged.passUnretained(viewController).toOpaque()
+        )
+        guard result == 0 else { throw CoreError.engineFailure("view attachment", result) }
+        attached = true
+    }
+
+    /// The C++ bridge currently selects Xenia's ARM64 backend when useInterpreter is false.
+    func initialize(useInterpreter: Bool = false) throws {
+        guard let session, attached, !initialized else { throw CoreError.invalidState }
+        let result = initializeSession(session, useInterpreter ? 1 : 0)
+        guard result == 0 else { throw CoreError.engineFailure("engine initialization", result) }
+        initialized = true
+    }
+
+    func launch(gameURL: URL) throws {
+        guard let session, initialized else { throw CoreError.invalidState }
+        let result = gameURL.path.withCString { launchPath(session, $0) }
+        guard result == 0 else { throw CoreError.engineFailure("game launch", result) }
+    }
+
+    /// Detach before removing or releasing the UIKit surface.
+    func stop() throws {
+        guard let session else { return }
+        let result = detachView(session)
+        guard result == 0 else { throw CoreError.engineFailure("view detachment", result) }
+        attached = false
+        initialized = false
+    }
+
+    /// Explicitly destroy the C++ session before releasing the host view controller.
+    func destroy() {
+        guard let session else { return }
+        destroySession(session)
+        self.session = nil
+        attached = false
+        initialized = false
+    }
+
+    // Keep the dlopen handle alive for every function pointer and session in this object.
+    // Do not dlclose it while the engine may still have worker threads or callbacks.
+    func keepFrameworkLoaded() { _ = handle }
+}
