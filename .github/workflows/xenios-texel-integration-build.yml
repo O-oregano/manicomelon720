@@ -106,8 +106,24 @@ jobs:
             build_file = embed_phase.add_file_reference(framework_ref)
             build_file.settings = { 'ATTRIBUTES' => ['CodeSignOnCopy', 'RemoveHeadersOnCopy'] }
           end
+          # The upstream Icon Composer .icon resource currently crashes actool
+          # during archive on the hosted Xcode runner. Remove only that resource
+          # from this CI-generated project copy; the source checkout stays intact.
+          icon_refs = project.files.select { |file| file.path.to_s.end_with?('Texel.icon') }
+          icon_refs.each do |icon_ref|
+            project.targets.each do |project_target|
+              project_target.resources_build_phase.files
+                .select { |build_file| build_file.file_ref == icon_ref }
+                .each { |build_file| project_target.resources_build_phase.files.delete(build_file) }
+            end
+            icon_ref.remove_from_project
+          end
+          target.build_configurations.each do |configuration|
+            configuration.build_settings['ASSETCATALOG_COMPILER_APPICON_NAME'] = 'Texel'
+            configuration.build_settings['ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES'] = ''
+          end
           project.save
-          puts 'XeniOS.framework added to the Texel Embed Frameworks phase.'
+          puts 'XeniOS.framework embedded; CI excludes unsupported Texel.icon resource.'
           RUBY
 
       - name: Detect the app icon set in the pinned Texel source
@@ -139,23 +155,25 @@ jobs:
           set -o pipefail
           ASSETS="$TEXEL_ROOT/Texel/Resources/Assets.xcassets"
           ICON_COMPOSER="$TEXEL_ROOT/Texel/Resources/Texel.icon"
-          test -d "$ASSETS"
+          FALLBACK_SOURCE="$(find "$ASSETS" -type d -name 'TexelDaylight.appiconset' -print -quit)"
+          test -n "$FALLBACK_SOURCE"
           test -d "$ICON_COMPOSER"
+          test ! -e "$ASSETS/Texel.appiconset"
+          ICON_BACKUP="$RUNNER_TEMP/Texel.icon.disabled"
           ALTERNATES_BACKUP="$RUNNER_TEMP/Texel-alternate-icons.disabled"
-          # Keep Texel's real Icon Composer primary icon in place. The earlier
-          # raster fallback workaround left a stale Texel.icon input in the
-          # Xcode project, so actool was asked to open a path we had moved.
-          # Exclude only alternate app icons, which triggered export failure.
+          # Replace the Icon Composer asset with a raster primary icon only in CI.
+          cp -R "$FALLBACK_SOURCE" "$ASSETS/Texel.appiconset"
+          mv "$ICON_COMPOSER" "$ICON_BACKUP"
           if [ -d "$ASSETS/AppIcons" ]; then
             mv "$ASSETS/AppIcons" "$ALTERNATES_BACKUP"
           fi
           restore_icon_assets() {
-            if [ -d "$ALTERNATES_BACKUP" ]; then
-              mv "$ALTERNATES_BACKUP" "$ASSETS/AppIcons"
-            fi
+            rm -rf "$ASSETS/Texel.appiconset"
+            if [ -d "$ICON_BACKUP" ]; then mv "$ICON_BACKUP" "$ICON_COMPOSER"; fi
+            if [ -d "$ALTERNATES_BACKUP" ]; then mv "$ALTERNATES_BACKUP" "$ASSETS/AppIcons"; fi
           }
           trap restore_icon_assets EXIT
-          echo "Keeping Texel.icon as the primary icon; alternate icon sets are isolated for CI."
+          echo "Using TexelDaylight raster icon as CI primary; Texel.icon is excluded from the generated project."
           xcodebuild \
             -project "$TEXEL_ROOT/Texel.xcodeproj" \
             -scheme Texel \
