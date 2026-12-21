@@ -39,7 +39,7 @@ jobs:
           source_root = root / "Texel"
           names = {"FilePicker.swift", "GameImporter.swift", "GameLaunch.swift",
                    "HomeView.swift", "PlayerView.swift", "GameDetailView.swift",
-                   "LibraryStore.swift"}
+                   "LibraryStore.swift", "RomIdentifier.swift", "GameSystem.swift"}
           matches = sorted(p for p in source_root.rglob("*.swift") if p.name in names)
           report = [
               "# Texel import and launch source inspection",
