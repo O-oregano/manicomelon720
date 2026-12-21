@@ -90,6 +90,7 @@ jobs:
             git submodule update --init --depth=1 -j"$jobs" -- "${modules[@]}"
             # Initialize the nested Boost.Context source required by CMake.
             git submodule update --init --recursive --depth=1 -j"$jobs" -- third_party/boost_context
+            git submodule update --init --recursive --depth=1 -j"$jobs" -- third_party/boost_context/context
           fi
           if git config -f .gitmodules --get-regexp '^submodule\\.third_party/wxWidgets\\.path$' >/dev/null 2>&1; then
             git submodule update --init --recursive --depth=1 -j"$jobs" -- third_party/wxWidgets
