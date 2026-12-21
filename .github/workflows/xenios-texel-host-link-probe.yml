@@ -88,10 +88,8 @@ jobs:
           jobs="$(sysctl -n hw.ncpu)"
           if [ "${#modules[@]}" -gt 0 ]; then
             git submodule update --init --depth=1 -j"$jobs" -- "${modules[@]}"
-            # Initialize the nested Boost.Context source required by CMake.
             git submodule update --init --recursive --depth=1 -j"$jobs" -- third_party/boost_context/context
-          fi
-          if git config -f .gitmodules --get-regexp '^submodule\\.third_party/wxWidgets\\.path$' >/dev/null 2>&1; then
+            # wxWidgets contains its own PCRE submodule; initialize it recursively.
             git submodule update --init --recursive --depth=1 -j"$jobs" -- third_party/wxWidgets
           fi
           ./xenia-build.py fetchdata
