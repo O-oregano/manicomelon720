@@ -6,12 +6,16 @@
 #include <vector>
 
 #include "xenia/apu/phase/phase_audio_system.h"
+#include "xenia/base/cvar.h"
 #include "xenia/emulator.h"
 #include "xenia/gpu/metal/metal_graphics_system.h"
 #include "xenia/hid/input_driver.h"
 #include "xenia/hid/touch/touch_hid_ios.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
 #include "xenia/ui/window.h"
+
+DEFINE_path(storage_root, "", "Root storage path for XeniOS host services", "Storage");
+DEFINE_transient_bool(portable, false, "Use portable storage paths", "General");
 
 extern "C" void* xe_texel_touch_host_attach(
     xe::ui::IOSWindowedAppContext* context, void* metal_view,
