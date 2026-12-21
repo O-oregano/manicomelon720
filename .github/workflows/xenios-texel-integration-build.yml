@@ -84,10 +84,10 @@ jobs:
           framework_path = 'Cores/XeniOS.framework'
           framework_ref = project.files.find { |file| file.real_path.to_s == File.join(ENV.fetch('TEXEL_ROOT'), framework_path) }
           framework_ref ||= project.main_group.new_file(framework_path)
-          embed_phase = target.copy_files_build_phases.find { |phase| phase.dst_subfolder_spec == :frameworks }
+          embed_phase = target.copy_files_build_phases.find { |phase| phase.dst_subfolder_spec == '10' }
           unless embed_phase
             embed_phase = target.new_copy_files_build_phase('Embed Frameworks')
-            embed_phase.dst_subfolder_spec = :frameworks
+            embed_phase.dst_subfolder_spec = '10'
           end
           unless embed_phase.files_references.include?(framework_ref)
             build_file = embed_phase.add_file_reference(framework_ref)
