@@ -139,33 +139,23 @@ jobs:
           set -o pipefail
           ASSETS="$TEXEL_ROOT/Texel/Resources/Assets.xcassets"
           ICON_COMPOSER="$TEXEL_ROOT/Texel/Resources/Texel.icon"
-          FALLBACK_SOURCE="$(find "$ASSETS" -type d -name 'TexelDaylight.appiconset' -print -quit)"
-          test -n "$FALLBACK_SOURCE"
+          test -d "$ASSETS"
           test -d "$ICON_COMPOSER"
-          test ! -e "$ASSETS/Texel.appiconset"
-          ICON_BACKUP="$RUNNER_TEMP/Texel.icon.disabled"
           ALTERNATES_BACKUP="$RUNNER_TEMP/Texel-alternate-icons.disabled"
-          mv "$ICON_COMPOSER" "$ICON_BACKUP"
-          # Copy the fallback before moving its parent AppIcons directory.
-          cp -R "$FALLBACK_SOURCE" "$ASSETS/Texel.appiconset"
-          # Keep only the temporary raster primary icon in the asset catalog.
-          # The alternate icon sets are excluded from this CI archive because
-          # actool fails while exporting them on the GitHub macOS runner.
+          # Keep Texel's real Icon Composer primary icon in place. The earlier
+          # raster fallback workaround left a stale Texel.icon input in the
+          # Xcode project, so actool was asked to open a path we had moved.
+          # Exclude only alternate app icons, which triggered export failure.
           if [ -d "$ASSETS/AppIcons" ]; then
             mv "$ASSETS/AppIcons" "$ALTERNATES_BACKUP"
           fi
           restore_icon_assets() {
-            rm -rf "$ASSETS/Texel.appiconset"
-            if [ -d "$ICON_BACKUP" ]; then
-              mv "$ICON_BACKUP" "$ICON_COMPOSER"
-            fi
             if [ -d "$ALTERNATES_BACKUP" ]; then
               mv "$ALTERNATES_BACKUP" "$ASSETS/AppIcons"
             fi
           }
           trap restore_icon_assets EXIT
-          echo "Temporarily using TexelDaylight as the only app icon for CI."
-          echo "Texel.icon and all alternate icon sets are restored when this step exits."
+          echo "Keeping Texel.icon as the primary icon; alternate icon sets are isolated for CI."
           xcodebuild \
             -project "$TEXEL_ROOT/Texel.xcodeproj" \
             -scheme Texel \
