@@ -1,4 +1,5 @@
 import Metal
+import OSLog
 import UIKit
 
 /// Texel-owned UIView backed by CAMetalLayer.
@@ -6,6 +7,12 @@ import UIKit
 /// render target. This view only guarantees that the layer has a usable Metal
 /// device and pixel format before the presenter connects.
 final class XeniOSSurfaceView: UIView {
+    private let videoLogger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "Texel",
+        category: "XeniOS.Video"
+    )
+    private var lastLoggedSurfaceState: String?
+
     override class var layerClass: AnyClass { CAMetalLayer.self }
 
     var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
@@ -13,11 +20,13 @@ final class XeniOSSurfaceView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         configureMetalLayer()
+        logSurfaceState(event: "init")
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         configureMetalLayer()
+        logSurfaceState(event: "init(coder:)")
     }
 
     private func configureMetalLayer() {
@@ -35,6 +44,7 @@ final class XeniOSSurfaceView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         setNeedsLayout()
+        logSurfaceState(event: "didMoveToWindow")
     }
 
     override func layoutSubviews() {
@@ -42,5 +52,25 @@ final class XeniOSSurfaceView: UIView {
         // Reassert only static layer properties. Never change drawableSize:
         // MetalPresenter configures it to match the active guest render target.
         configureMetalLayer()
+        logSurfaceState(event: "layoutSubviews")
+    }
+
+    /// Emits only when the drawable-relevant state changes, avoiding per-frame log spam.
+    private func logSurfaceState(event: String) {
+        let layer = metalLayer
+        let deviceName = layer.device?.name ?? "nil"
+        let state = [
+            "device=\(deviceName)",
+            "pixelFormat=\(layer.pixelFormat.rawValue)",
+            "bounds=\(NSStringFromCGRect(bounds))",
+            "drawableSize=\(NSStringFromCGSize(layer.drawableSize))",
+            "scale=\(contentScaleFactor)",
+            "window=\(window == nil ? "nil" : "attached")",
+            "hidden=\(isHidden)",
+            "alpha=\(alpha)"
+        ].joined(separator: " ")
+        guard state != lastLoggedSurfaceState else { return }
+        lastLoggedSurfaceState = state
+        videoLogger.notice("\(event, privacy: .public): \(state, privacy: .public)")
     }
 }
