@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   inspect-texel-source:
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     steps:
       - name: Checkout integration repository
         uses: actions/checkout@v4
@@ -95,6 +95,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "Xcode: $(xcodebuild -version | tr '\n' ' ')"
+          echo "Swift: $(swiftc --version | head -n 1)"
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           xcrun swiftc -typecheck -sdk "$SDK" -target arm64-apple-ios26.0 \
             integrations/xenios/texel-adapter/XeniOSSurfaceView.swift \
