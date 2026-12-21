@@ -144,9 +144,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          framework="xenios/build-ios/bin/iOS/XeniOS.framework"
+          framework="xenios/build-ios/bin/iOS/Release/XeniOS.framework"
           test -d "$framework"
           test -f "$framework/XeniOS"
+          mkdir -p "$framework/Headers"
+          cp integrations/xenios/texel-host-probe/xe_texel_host.h "$framework/Headers/xe_texel_host.h"
           test -f "$framework/Headers/xe_texel_host.h"
           file "$framework/XeniOS"
           xcrun --sdk iphoneos lipo -info "$framework/XeniOS"
@@ -158,7 +160,7 @@ jobs:
         with:
           name: xenios-texel-framework-ios-arm64
           path: |
-            xenios/build-ios/bin/iOS/XeniOS.framework
+            xenios/build-ios/bin/iOS/Release/XeniOS.framework
             ${{ runner.temp }}/xenia-texel-host-link.log
             ${{ runner.temp }}/xenia-texel-host-result.txt
             xenios/build-ios/CMakeCache.txt
