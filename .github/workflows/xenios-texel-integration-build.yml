@@ -116,7 +116,11 @@ jobs:
           set -euo pipefail
           ASSETS="$TEXEL_ROOT/Texel/Resources/Assets.xcassets"
           test -d "$ASSETS"
-          if [ -d "$ASSETS/Texel.appiconset" ]; then
+          # Texel's primary icon is the Icon Composer asset Texel.icon.
+          # The .appiconset folders under AppIcons are alternate icons, not the primary icon.
+          if [ -d "$TEXEL_ROOT/Texel/Resources/Texel.icon" ]; then
+            APP_ICON_NAME="Texel"
+          elif [ -d "$ASSETS/Texel.appiconset" ]; then
             APP_ICON_NAME="Texel"
           elif [ -d "$ASSETS/AppIcon.appiconset" ]; then
             APP_ICON_NAME="AppIcon"
