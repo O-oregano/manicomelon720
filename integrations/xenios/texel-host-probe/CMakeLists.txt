@@ -1,5 +1,6 @@
 add_library(xenia-texel-host SHARED
   xe_texel_host.cc
+  xe_texel_touch_host.mm
   # XeniOS' iOS guest-prompt context and UIKit document picker are host
   # services needed by kernel/core even when the desktop launcher is omitted.
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/app/windowed_app_context_ios.mm"
@@ -36,6 +37,7 @@ target_link_libraries(xenia-texel-host PRIVATE
   xenia-kernel
   xenia-patcher
   xenia-ui
+  xenia-ui-ios
   xenia-vfs
   capstone
   fmt
