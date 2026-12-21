@@ -1,0 +1,157 @@
+name: XeniOS Texel integration build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/xenios-texel-runtime-integration
+    paths:
+      - ".github/workflows/xenios-texel-integration-build.yml"
+      - "integrations/xenios/texel-adapter/*.swift"
+      - "docs/XENIOS-TEXEL-RUNTIME-INTEGRATION.md"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build-texel-with-xenios-adapter:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+
+      - name: Download pinned Texel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://git.intrapixel.com/texel/Texel.git "$RUNNER_TEMP/Texel"
+          git -C "$RUNNER_TEMP/Texel" checkout adb03092da2fec7919fa73d64512d538eb02097a
+          test -d "$RUNNER_TEMP/Texel/Texel.xcodeproj"
+          echo "TEXEL_ROOT=$RUNNER_TEMP/Texel" >> "$GITHUB_ENV"
+          echo "Texel commit: $(git -C "$RUNNER_TEMP/Texel" rev-parse HEAD)"
+
+      - name: Download verified XeniOS framework artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50732721478
+          name: xenios-texel-framework-ios-arm64
+          path: ${{ runner.temp }}/xenios-artifact
+
+      - name: Install XeniOS framework and adapter sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          FRAMEWORK="$(find "$RUNNER_TEMP/xenios-artifact" -type d -name XeniOS.framework -print -quit)"
+          test -n "$FRAMEWORK"
+          test -s "$FRAMEWORK/XeniOS"
+          test -f "$FRAMEWORK/Info.plist"
+          test -f "$FRAMEWORK/Headers/xe_texel_host.h"
+          xcrun --sdk iphoneos lipo -info "$FRAMEWORK/XeniOS"
+          mkdir -p "$TEXEL_ROOT/Cores" "$TEXEL_ROOT/Texel/Emulation/XeniOS"
+          ditto "$FRAMEWORK" "$TEXEL_ROOT/Cores/XeniOS.framework"
+          cp integrations/xenios/texel-adapter/XeniOSCore.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
+          cp integrations/xenios/texel-adapter/XeniOSSurfaceView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
+          echo "Framework and Swift adapter sources staged in Texel."
+
+      - name: Add adapter sources and embed framework in Texel project
+        shell: bash
+        run: |
+          set -euo pipefail
+          gem install xcodeproj --no-document
+          ruby <<'RUBY'
+          require 'xcodeproj'
+          project_path = File.join(ENV.fetch('TEXEL_ROOT'), 'Texel.xcodeproj')
+          project = Xcodeproj::Project.open(project_path)
+          target = project.targets.find { |candidate| candidate.name == 'Texel' }
+          abort 'Texel native target was not found' unless target
+
+          %w[
+            Texel/Emulation/XeniOS/XeniOSCore.swift
+            Texel/Emulation/XeniOS/XeniOSSurfaceView.swift
+          ].each do |relative_path|
+            file_ref = project.files.find { |file| file.real_path.to_s == File.join(ENV.fetch('TEXEL_ROOT'), relative_path) }
+            file_ref ||= project.main_group.new_file(relative_path)
+            unless target.source_build_phase.files_references.include?(file_ref)
+              target.source_build_phase.add_file_reference(file_ref)
+            end
+            puts "Added Swift source: #{relative_path}"
+          end
+
+          framework_path = 'Cores/XeniOS.framework'
+          framework_ref = project.files.find { |file| file.real_path.to_s == File.join(ENV.fetch('TEXEL_ROOT'), framework_path) }
+          framework_ref ||= project.main_group.new_file(framework_path)
+          embed_phase = target.copy_files_build_phases.find { |phase| phase.dst_subfolder_spec == :frameworks }
+          unless embed_phase
+            embed_phase = target.new_copy_files_build_phase('Embed Frameworks')
+            embed_phase.dst_subfolder_spec = :frameworks
+          end
+          unless embed_phase.files_references.include?(framework_ref)
+            build_file = embed_phase.add_file_reference(framework_ref)
+            build_file.settings = { 'ATTRIBUTES' => ['CodeSignOnCopy', 'RemoveHeadersOnCopy'] }
+          end
+          project.save
+          puts 'XeniOS.framework added to the Texel Embed Frameworks phase.'
+          RUBY
+
+      - name: Build unsigned Texel archive with iOS 26 minimum
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project "$TEXEL_ROOT/Texel.xcodeproj" \
+            -scheme Texel \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Texel-XeniOS.xcarchive" \
+            IPHONEOS_DEPLOYMENT_TARGET=26.0 \
+            LD_RUNPATH_SEARCH_PATHS='$(inherited) @executable_path/Frameworks @loader_path/Frameworks' \
+            CODE_SIGNING_ALLOWED=NO \
+            archive 2>&1 | tee "$RUNNER_TEMP/texel-xenios-archive.log"
+
+      - name: Verify adapter and embedded framework in archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/Texel-XeniOS.xcarchive/Products/Applications/Texel.app"
+          FRAMEWORK="$APP/Frameworks/XeniOS.framework"
+          test -d "$APP"
+          test -s "$FRAMEWORK/XeniOS"
+          test -f "$FRAMEWORK/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          xcrun --sdk iphoneos lipo -info "$FRAMEWORK/XeniOS"
+          otool -L "$FRAMEWORK/XeniOS" | tee "$RUNNER_TEMP/xenios-dynamic-dependencies.txt"
+          grep -R -n 'XeniOSCore.swift' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj"
+          echo "GATE_C_TEXEL_ARCHIVE_WITH_ADAPTER=PASS" | tee "$RUNNER_TEMP/xenios-integration-result.txt"
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/Texel-XeniOS.xcarchive/Products/Applications/Texel.app"
+          STAGE="$RUNNER_TEMP/ipa-stage"
+          IPA="$RUNNER_TEMP/Texel-XeniOS-unsigned.ipa"
+          rm -rf "$STAGE" "$IPA"
+          mkdir -p "$STAGE/Payload"
+          ditto "$APP" "$STAGE/Payload/Texel.app"
+          (cd "$STAGE" && /usr/bin/zip -qry "$IPA" Payload)
+          /usr/bin/unzip -t "$IPA"
+          test -s "$IPA"
+
+      - name: Upload integrated build and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-xenios-integration-build
+          path: |
+            ${{ runner.temp }}/Texel-XeniOS-unsigned.ipa
+            ${{ runner.temp }}/Texel-XeniOS.xcarchive
+            ${{ runner.temp }}/texel-xenios-archive.log
+            ${{ runner.temp }}/xenios-dynamic-dependencies.txt
+            ${{ runner.temp }}/xenios-integration-result.txt
+          if-no-files-found: warn
+          retention-days: 14
