@@ -22,6 +22,19 @@ jobs:
       - name: Checkout integration repository
         uses: actions/checkout@v4
 
+      - name: Select Xcode 26.3 for iOS 26 SwiftUI APIs
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.3'
+
+      - name: Verify selected Xcode and iOS SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcodebuild -showsdks | grep -E 'iOS|iOS Simulator'
+
       - name: Download pinned Texel source
         shell: bash
         run: |
