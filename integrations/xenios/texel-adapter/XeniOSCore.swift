@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import OSLog
 import UIKit
 
 /// Nonisolated availability check so Texel's launch eligibility remains synchronous.
@@ -14,6 +15,10 @@ enum XeniOSFrameworkAvailability {
 /// Add this file and the C++ bridge framework to Texel's iOS target when integrating the engine.
 @MainActor
 final class XeniOSCore {
+    private static let videoLogger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "Texel",
+        category: "XeniOS.Video"
+    )
     enum CoreError: LocalizedError {
         case missingFramework
         case missingSymbol(String)
@@ -92,6 +97,7 @@ final class XeniOSCore {
         detachView = try symbol("xe_texel_session_detach_ios_view", as: Detach.self)
         destroySession = try symbol("xe_texel_session_destroy", as: Destroy.self)
 
+        Self.videoLogger.notice("Framework loaded; C ABI version=\(abiVersion(), privacy: .public)")
         guard abiVersion() == 3 else {
             throw CoreError.engineFailure("ABI version check", Int32(abiVersion()))
         }
@@ -115,11 +121,14 @@ final class XeniOSCore {
             throw CoreError.engineFailure("session creation", result)
         }
         session = created
+        Self.videoLogger.notice("Session created successfully")
     }
 
     /// Call on the UIKit main thread after the surface is in the view hierarchy.
     func attach(surface: XeniOSSurfaceView, viewController: UIViewController) throws {
         guard let session, !attached, surface.window != nil else { throw CoreError.invalidState }
+        let layer = surface.metalLayer
+        Self.videoLogger.notice("Attaching iOS surface; device=\(layer.device?.name ?? "nil", privacy: .public), pixelFormat=\(layer.pixelFormat.rawValue, privacy: .public), bounds=\(NSStringFromCGRect(surface.bounds), privacy: .public), drawableSize=\(NSStringFromCGSize(layer.drawableSize), privacy: .public)")
         let result = attachView(
             session,
             Unmanaged.passUnretained(surface).toOpaque(),
@@ -127,20 +136,25 @@ final class XeniOSCore {
         )
         guard result == 0 else { throw CoreError.engineFailure("view attachment", result) }
         attached = true
+        Self.videoLogger.notice("iOS surface attachment succeeded")
     }
 
     /// The C++ bridge currently selects Xenia's ARM64 backend when useInterpreter is false.
     func initialize(useInterpreter: Bool = false) throws {
         guard let session, attached, !initialized else { throw CoreError.invalidState }
+        Self.videoLogger.notice("Initializing XeniOS; interpreter=\(useInterpreter, privacy: .public)")
         let result = initializeSession(session, useInterpreter ? 1 : 0)
         guard result == 0 else { throw CoreError.engineFailure("engine initialization", result) }
         initialized = true
+        Self.videoLogger.notice("XeniOS initialization succeeded")
     }
 
     func launch(gameURL: URL) throws {
         guard let session, initialized else { throw CoreError.invalidState }
+        Self.videoLogger.notice("Launching Xbox 360 title; extension=\(gameURL.pathExtension, privacy: .public)")
         let result = gameURL.path.withCString { launchPath(session, $0) }
         guard result == 0 else { throw CoreError.engineFailure("game launch", result) }
+        Self.videoLogger.notice("Game launch request accepted")
     }
 
     /// Detach before removing or releasing the UIKit surface.
