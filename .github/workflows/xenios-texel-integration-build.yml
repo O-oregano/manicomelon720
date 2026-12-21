@@ -1,0 +1,294 @@
+name: XeniOS Texel integration build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/xenios-texel-runtime-integration
+    paths:
+      - ".github/workflows/xenios-texel-integration-build.yml"
+      - "integrations/xenios/texel-adapter/*.swift"
+      - "docs/XENIOS-TEXEL-RUNTIME-INTEGRATION.md"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build-texel-with-xenios-adapter:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+
+      - name: Verify Xcode 27 and iOS 27 SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcodebuild -showsdks | grep -E 'iOS|iOS Simulator'
+
+      - name: Download pinned Texel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://git.intrapixel.com/texel/Texel.git "$RUNNER_TEMP/Texel"
+          git -C "$RUNNER_TEMP/Texel" checkout adb03092da2fec7919fa73d64512d538eb02097a
+          test -d "$RUNNER_TEMP/Texel/Texel.xcodeproj"
+          export TEXEL_ROOT="$RUNNER_TEMP/Texel"
+          echo "TEXEL_ROOT=$TEXEL_ROOT" >> "$GITHUB_ENV"
+          echo "Texel commit: $(git -C "$RUNNER_TEMP/Texel" rev-parse HEAD)"
+          # Xcode 26.3 lacks GeometryProxy.reservedRegions(kind:); temporarily
+          # disable notch cutout calculations in this CI-only source checkout.
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          source = Path(os.environ["TEXEL_ROOT"]) / "Texel/Emulation/PlayerView.swift"
+          content = source.read_text()
+          replacements = {
+              "let cutouts = geo.reservedRegions(kind: .occlusion).map(\\.frame)": "let cutouts: [CGRect] = []",
+              "let cutouts = proxy.reservedRegions(kind: .occlusion).map(\\.frame).filter { $0.width > 1 && $0.height > 1 }": "let cutouts: [CGRect] = []",
+              "let right = proxy.reservedRegions(kind: .occlusion).map(\\.frame).filter { $0.midX > size.width / 2 }": "let right: [CGRect] = []",
+          }
+          for old, new in replacements.items():
+              if old not in content: raise SystemExit("Expected SwiftUI expression not found: " + old)
+              content = content.replace(old, new)
+          source.write_text(content)
+          print("Applied Xcode 26.3 GeometryProxy compatibility patch.")
+          PY
+
+      - name: Download verified XeniOS framework artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50732721478
+          name: xenios-texel-framework-ios-arm64
+          path: ${{ runner.temp }}/xenios-artifact
+
+      - name: Install XeniOS framework and adapter sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          FRAMEWORK="$(find "$RUNNER_TEMP/xenios-artifact" -type d -name XeniOS.framework -print -quit)"
+          test -n "$FRAMEWORK"
+          test -s "$FRAMEWORK/XeniOS"
+          test -f "$FRAMEWORK/Info.plist"
+          test -f "$FRAMEWORK/Headers/xe_texel_host.h"
+          xcrun --sdk iphoneos lipo -info "$FRAMEWORK/XeniOS"
+          mkdir -p "$TEXEL_ROOT/Cores" "$TEXEL_ROOT/Texel/Emulation/XeniOS"
+          ditto "$FRAMEWORK" "$TEXEL_ROOT/Cores/XeniOS.framework"
+          cp integrations/xenios/texel-adapter/XeniOSCore.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
+          cp integrations/xenios/texel-adapter/XeniOSSurfaceView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
+          echo "Framework and Swift adapter sources staged in Texel."
+
+      - name: Add adapter sources and embed framework in Texel project
+        shell: bash
+        run: |
+          set -euo pipefail
+          gem install xcodeproj --no-document
+          ruby <<'RUBY'
+          require 'xcodeproj'
+          project_path = File.join(ENV.fetch('TEXEL_ROOT'), 'Texel.xcodeproj')
+          project = Xcodeproj::Project.open(project_path)
+          target = project.targets.find { |candidate| candidate.name == 'Texel' }
+          abort 'Texel native target was not found' unless target
+
+          %w[
+            Texel/Emulation/XeniOS/XeniOSCore.swift
+            Texel/Emulation/XeniOS/XeniOSSurfaceView.swift
+          ].each do |relative_path|
+            file_ref = project.files.find { |file| file.real_path.to_s == File.join(ENV.fetch('TEXEL_ROOT'), relative_path) }
+            file_ref ||= project.main_group.new_file(relative_path)
+            unless target.source_build_phase.files_references.include?(file_ref)
+              target.source_build_phase.add_file_reference(file_ref)
+            end
+            puts "Added Swift source: #{relative_path}"
+          end
+
+          framework_path = 'Cores/XeniOS.framework'
+          framework_ref = project.files.find { |file| file.real_path.to_s == File.join(ENV.fetch('TEXEL_ROOT'), framework_path) }
+          framework_ref ||= project.main_group.new_file(framework_path)
+          embed_phase = target.copy_files_build_phases.find { |phase| phase.dst_subfolder_spec == '10' }
+          unless embed_phase
+            embed_phase = target.new_copy_files_build_phase('Embed Frameworks')
+            embed_phase.dst_subfolder_spec = '10'
+          end
+          unless embed_phase.files_references.include?(framework_ref)
+            build_file = embed_phase.add_file_reference(framework_ref)
+            build_file.settings = { 'ATTRIBUTES' => ['CodeSignOnCopy', 'RemoveHeadersOnCopy'] }
+          end
+          # The upstream Icon Composer .icon resource currently crashes actool
+          # during archive on the hosted Xcode runner. Remove only that resource
+          # from this CI-generated project copy; the source checkout stays intact.
+          icon_refs = project.files.select { |file| file.path.to_s.end_with?('Texel.icon') }
+          icon_refs.each do |icon_ref|
+            project.targets.each do |project_target|
+              project_target.resources_build_phase.files
+                .select { |build_file| build_file.file_ref == icon_ref }
+                .each { |build_file| project_target.resources_build_phase.files.delete(build_file) }
+            end
+            icon_ref.remove_from_project
+          end
+          target.build_configurations.each do |configuration|
+            configuration.build_settings['ASSETCATALOG_COMPILER_APPICON_NAME'] = 'Texel'
+            configuration.build_settings['ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES'] = ''
+          end
+          project.save
+          puts 'XeniOS.framework embedded; CI excludes unsupported Texel.icon resource.'
+          RUBY
+
+      - name: Detect the app icon set in the pinned Texel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ASSETS="$TEXEL_ROOT/Texel/Resources/Assets.xcassets"
+          test -d "$ASSETS"
+          # Texel's primary icon is the Icon Composer asset Texel.icon.
+          # The .appiconset folders under AppIcons are alternate icons, not the primary icon.
+          if [ -d "$TEXEL_ROOT/Texel/Resources/Texel.icon" ]; then
+            APP_ICON_NAME="Texel"
+          elif [ -d "$ASSETS/Texel.appiconset" ]; then
+            APP_ICON_NAME="Texel"
+          elif [ -d "$ASSETS/AppIcon.appiconset" ]; then
+            APP_ICON_NAME="AppIcon"
+          else
+            APP_ICON_PATH="$(find "$ASSETS" -maxdepth 2 -type d -name '*.appiconset' -print -quit)"
+            test -n "$APP_ICON_PATH"
+            APP_ICON_NAME="$(basename "$APP_ICON_PATH" .appiconset)"
+          fi
+          echo "Using app icon set: $APP_ICON_NAME"
+          echo "APP_ICON_NAME=$APP_ICON_NAME" >> "$GITHUB_ENV"
+
+      - name: Build unsigned Texel archive with temporary raster app icon
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -o pipefail
+          ASSETS="$TEXEL_ROOT/Texel/Resources/Assets.xcassets"
+          ICON_COMPOSER="$TEXEL_ROOT/Texel/Resources/Texel.icon"
+          FALLBACK_SOURCE="$(find "$ASSETS" -type d -name 'TexelDaylight.appiconset' -print -quit)"
+          test -n "$FALLBACK_SOURCE"
+          test -d "$ICON_COMPOSER"
+          test ! -e "$ASSETS/Texel.appiconset"
+          ICON_BACKUP="$RUNNER_TEMP/Texel.icon.disabled"
+          ALTERNATES_BACKUP="$RUNNER_TEMP/Texel-alternate-icons.disabled"
+          # Replace the Icon Composer asset with a raster primary icon only in CI.
+          cp -R "$FALLBACK_SOURCE" "$ASSETS/Texel.appiconset"
+          # Keep image sets so Xcode generates their ImageResource symbols.
+          # Create transparent SVG placeholders only for absent referenced files.
+          python3 - <<'PY'
+          import json
+          import os
+          import struct
+          import zlib
+          from pathlib import Path
+
+          assets = Path(os.environ["TEXEL_ROOT"]) / "Texel/Resources/Assets.xcassets"
+          names = ["TexelRearIndigo", "TexelLeftViolet", "TexelRightBlue", "TexelFrontAqua", "TexelFloatingMint"]
+
+          def png_chunk(kind, payload):
+              return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", zlib.crc32(kind + payload) & 0xffffffff)
+
+          # A valid 1x1 transparent RGBA PNG is accepted by actool.
+          png = (b"\x89PNG\r\n\x1a\n"
+                 + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0))
+                 + png_chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00\x00"))
+                 + png_chunk(b"IEND", b""))
+
+          for name in names:
+              folder = assets / (name + ".imageset")
+              manifest = folder / "Contents.json"
+              if not manifest.is_file():
+                  raise SystemExit("Missing asset manifest: " + str(manifest))
+              data = json.loads(manifest.read_text())
+              changed = False
+              for item in data.get("images", []):
+                  filename = item.get("filename")
+                  if filename and Path(filename).suffix.lower() == ".svg":
+                      # These upstream SVGs are absent or unusable in the pinned
+                      # Texel snapshot. Always redirect the asset catalog entry
+                      # to a known-valid raster placeholder, even if a broken
+                      # zero-canvas SVG file happens to exist in the checkout.
+                      raster_name = Path(filename).with_suffix(".png").name
+                      (folder / raster_name).write_bytes(png)
+                      item["filename"] = raster_name
+                      changed = True
+                      print("Replaced SVG asset with transparent PNG placeholder: " + name + "/" + raster_name)
+                  elif filename and not (folder / filename).is_file():
+                      raise SystemExit("Missing non-SVG asset: " + str(folder / filename))
+              if changed:
+                  manifest.write_text(json.dumps(data, indent=2) + "\n")
+              remaining_svg = [item.get("filename") for item in data.get("images", []) if item.get("filename") and Path(item["filename"]).suffix.lower() == ".svg"]
+              if remaining_svg:
+                  raise SystemExit("Unconverted SVG asset references remain: " + repr(remaining_svg))
+          PY
+          mv "$ICON_COMPOSER" "$ICON_BACKUP"
+          if [ -d "$ASSETS/AppIcons" ]; then
+            mv "$ASSETS/AppIcons" "$ALTERNATES_BACKUP"
+          fi
+          restore_icon_assets() {
+            rm -rf "$ASSETS/Texel.appiconset"
+            if [ -d "$ICON_BACKUP" ]; then mv "$ICON_BACKUP" "$ICON_COMPOSER"; fi
+            if [ -d "$ALTERNATES_BACKUP" ]; then mv "$ALTERNATES_BACKUP" "$ASSETS/AppIcons"; fi
+          }
+          trap restore_icon_assets EXIT
+          echo "Using TexelDaylight raster icon as CI primary; Texel.icon is excluded from the generated project."
+          xcodebuild \
+            -project "$TEXEL_ROOT/Texel.xcodeproj" \
+            -scheme Texel \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Texel-XeniOS.xcarchive" \
+            IPHONEOS_DEPLOYMENT_TARGET=26.0 \
+            ASSETCATALOG_COMPILER_APPICON_NAME="Texel" \
+            ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES="" \
+            LD_RUNPATH_SEARCH_PATHS='$(inherited) @executable_path/Frameworks @loader_path/Frameworks' \
+            CODE_SIGNING_ALLOWED=NO \
+            archive 2>&1 | tee "$RUNNER_TEMP/texel-xenios-archive.log"
+
+      - name: Verify adapter and embedded framework in archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/Texel-XeniOS.xcarchive/Products/Applications/Texel.app"
+          FRAMEWORK="$APP/Frameworks/XeniOS.framework"
+          test -d "$APP"
+          test -s "$FRAMEWORK/XeniOS"
+          test -f "$FRAMEWORK/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          xcrun --sdk iphoneos lipo -info "$FRAMEWORK/XeniOS"
+          otool -L "$FRAMEWORK/XeniOS" | tee "$RUNNER_TEMP/xenios-dynamic-dependencies.txt"
+          grep -R -n 'XeniOSCore.swift' "$TEXEL_ROOT/Texel.xcodeproj/project.pbxproj"
+          echo "GATE_C_TEXEL_ARCHIVE_WITH_ADAPTER=PASS" | tee "$RUNNER_TEMP/xenios-integration-result.txt"
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/Texel-XeniOS.xcarchive/Products/Applications/Texel.app"
+          STAGE="$RUNNER_TEMP/ipa-stage"
+          IPA="$RUNNER_TEMP/Texel-XeniOS-unsigned.ipa"
+          rm -rf "$STAGE" "$IPA"
+          mkdir -p "$STAGE/Payload"
+          ditto "$APP" "$STAGE/Payload/Texel.app"
+          (cd "$STAGE" && /usr/bin/zip -qry "$IPA" Payload)
+          /usr/bin/unzip -t "$IPA"
+          test -s "$IPA"
+
+      - name: Upload integrated build and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-xenios-integration-build
+          path: |
+            ${{ runner.temp }}/Texel-XeniOS-unsigned.ipa
+            ${{ runner.temp }}/Texel-XeniOS.xcarchive
+            ${{ runner.temp }}/texel-xenios-archive.log
+            ${{ runner.temp }}/xenios-dynamic-dependencies.txt
+            ${{ runner.temp }}/xenios-integration-result.txt
+          if-no-files-found: warn
+          retention-days: 14
