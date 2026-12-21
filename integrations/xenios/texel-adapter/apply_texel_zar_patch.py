@@ -60,3 +60,5 @@ replace_once(
     "                } else if game.system == .wiiu {\n                    WiiUPlayerView(game: game)\n                } else if game.system == .xbox360 {\n                    XeniOSPlayerView(game: game)\n"
 )
 print("Xbox 360 ZAR source patch completed.")
+
+# Diagnostic rebuild trigger: inspect exhaustive GameSystem switches in the pinned Texel checkout.
