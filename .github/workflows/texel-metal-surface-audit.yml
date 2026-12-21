@@ -91,6 +91,15 @@ jobs:
             grep -RInE 'CAMetalLayer|UIView|UIViewController|Cemu|WiiU|EmulatorSession|start\(|stop\(|launch|setup|drawableSize|texel_hw_' "$GITHUB_WORKSPACE/audit/reference-source" || true
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Type-check Swift Metal surface and C ABI owner
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun swiftc -typecheck -sdk "$SDK" -target arm64-apple-ios26.0 \
+            integrations/xenios/texel-adapter/XeniOSSurfaceView.swift \
+            integrations/xenios/texel-adapter/XeniOSCore.swift
+
       - name: Upload source audit report
         if: always()
         uses: actions/upload-artifact@v4
