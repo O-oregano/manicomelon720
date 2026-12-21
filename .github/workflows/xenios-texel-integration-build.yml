@@ -5,9 +5,11 @@ on:
   push:
     branches:
       - feature/xenios-texel-runtime-integration
+      - feature/xenios-zar-launch-flow
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
+      - "integrations/xenios/texel-adapter/*.py"
       - "docs/XENIOS-TEXEL-RUNTIME-INTEGRATION.md"
 
 permissions:
@@ -82,7 +84,14 @@ jobs:
           ditto "$FRAMEWORK" "$TEXEL_ROOT/Cores/XeniOS.framework"
           cp integrations/xenios/texel-adapter/XeniOSCore.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/XeniOSSurfaceView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
+          cp integrations/xenios/texel-adapter/XeniOSPlayerView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           echo "Framework and Swift adapter sources staged in Texel."
+
+      - name: Apply isolated Xbox 360 ZAR integration to Texel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 integrations/xenios/texel-adapter/apply_texel_zar_patch.py
 
       - name: Add adapter sources and embed framework in Texel project
         shell: bash
@@ -99,6 +108,7 @@ jobs:
           %w[
             Texel/Emulation/XeniOS/XeniOSCore.swift
             Texel/Emulation/XeniOS/XeniOSSurfaceView.swift
+            Texel/Emulation/XeniOS/XeniOSPlayerView.swift
           ].each do |relative_path|
             file_ref = project.files.find { |file| file.real_path.to_s == File.join(ENV.fetch('TEXEL_ROOT'), relative_path) }
             file_ref ||= project.main_group.new_file(relative_path)
