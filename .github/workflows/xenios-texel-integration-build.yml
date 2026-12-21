@@ -132,10 +132,29 @@ jobs:
           echo "Using app icon set: $APP_ICON_NAME"
           echo "APP_ICON_NAME=$APP_ICON_NAME" >> "$GITHUB_ENV"
 
-      - name: Build unsigned Texel archive with iOS 26 minimum
+      - name: Build unsigned Texel archive with temporary raster app icon
         shell: bash
         run: |
+          set -euo pipefail
           set -o pipefail
+          ASSETS="$TEXEL_ROOT/Texel/Resources/Assets.xcassets"
+          ICON_COMPOSER="$TEXEL_ROOT/Texel/Resources/Texel.icon"
+          FALLBACK_SOURCE="$(find "$ASSETS" -type d -name 'TexelDaylight.appiconset' -print -quit)"
+          test -n "$FALLBACK_SOURCE"
+          test -d "$ICON_COMPOSER"
+          test ! -e "$ASSETS/Texel.appiconset"
+          ICON_BACKUP="$RUNNER_TEMP/Texel.icon.disabled"
+          mv "$ICON_COMPOSER" "$ICON_BACKUP"
+          cp -R "$FALLBACK_SOURCE" "$ASSETS/Texel.appiconset"
+          restore_icon_assets() {
+            rm -rf "$ASSETS/Texel.appiconset"
+            if [ -d "$ICON_BACKUP" ]; then
+              mv "$ICON_BACKUP" "$ICON_COMPOSER"
+            fi
+          }
+          trap restore_icon_assets EXIT
+          echo "Temporarily using TexelDaylight raster assets as the primary icon for CI."
+          echo "The source Texel.icon asset is restored when this step exits."
           xcodebuild \
             -project "$TEXEL_ROOT/Texel.xcodeproj" \
             -scheme Texel \
@@ -143,7 +162,7 @@ jobs:
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/Texel-XeniOS.xcarchive" \
             IPHONEOS_DEPLOYMENT_TARGET=26.0 \
-            ASSETCATALOG_COMPILER_APPICON_NAME="$APP_ICON_NAME" \
+            ASSETCATALOG_COMPILER_APPICON_NAME="Texel" \
             LD_RUNPATH_SEARCH_PATHS='$(inherited) @executable_path/Frameworks @loader_path/Frameworks' \
             CODE_SIGNING_ALLOWED=NO \
             archive 2>&1 | tee "$RUNNER_TEMP/texel-xenios-archive.log"
