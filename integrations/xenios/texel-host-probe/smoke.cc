@@ -1,7 +1,7 @@
 #include "xe_texel_host.h"
 
 int main() {
-  if (xe_texel_abi_version() != 2) return 1;
+  if (xe_texel_abi_version() != 3) return 1;
 
   xe_texel_session* session = nullptr;
   if (xe_texel_session_create("", "/tmp/xe-host-storage",
@@ -17,8 +17,15 @@ int main() {
       XE_TEXEL_INVALID_ARGUMENT) {
     return 3;
   }
-  if (xe_texel_session_detach_ios_view(session) != XE_TEXEL_OK) {
+  if (xe_texel_session_initialize(nullptr, 0) != XE_TEXEL_INVALID_ARGUMENT) {
     return 4;
+  }
+  if (xe_texel_session_launch_path(nullptr, "/tmp/game.iso") !=
+      XE_TEXEL_INVALID_ARGUMENT) {
+    return 5;
+  }
+  if (xe_texel_session_detach_ios_view(session) != XE_TEXEL_OK) {
+    return 6;
   }
 
   xe_texel_session_destroy(session);
