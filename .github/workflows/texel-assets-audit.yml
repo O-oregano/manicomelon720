@@ -1,0 +1,70 @@
+name: Texel asset catalog audit
+
+on:
+  push:
+    branches:
+      - feature/xenios-texel-runtime-integration
+    paths:
+      - ".github/workflows/texel-assets-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-texel-assets:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Select Xcode 26.3
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.3'
+
+      - name: Clone pinned Texel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://git.intrapixel.com/texel/Texel.git "$RUNNER_TEMP/Texel"
+          git -C "$RUNNER_TEMP/Texel" checkout adb03092da2fec7919fa73d64512d538eb02097a
+          echo "TEXEL_ROOT=$RUNNER_TEMP/Texel" >> "$GITHUB_ENV"
+
+      - name: Audit asset catalog and icon build settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/texel-assets-audit.txt"
+          ROOT="$TEXEL_ROOT"
+          {
+            echo "=== SOURCE REVISION ==="
+            git -C "$ROOT" rev-parse HEAD
+            echo
+            echo "=== XCODE ==="
+            xcodebuild -version
+            xcrun --sdk iphoneos --show-sdk-version
+            echo
+            echo "=== ASSET CATALOG TREE ==="
+            find "$ROOT/Texel/Resources/Assets.xcassets" -maxdepth 4 -print | sort
+            echo
+            echo "=== ASSET CATALOG JSON ==="
+            find "$ROOT/Texel/Resources/Assets.xcassets" -name Contents.json -print -exec cat {} \;
+            echo
+            echo "=== TEXEL ICON FILE TREE ==="
+            find "$ROOT/Texel/Resources/Texel.icon" -maxdepth 6 -print | sort
+            echo
+            echo "=== TEXEL ICON JSON / METADATA ==="
+            find "$ROOT/Texel/Resources/Texel.icon" -type f \( -name '*.json' -o -name '*.plist' -o -name '*.svg' \) -print -exec cat {} \;
+            echo
+            echo "=== PROJECT ICON SETTINGS ==="
+            grep -n -E 'ASSETCATALOG_COMPILER_APPICON_NAME|ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME|INFOPLIST_KEY_CFBundleIcons|TexelDaylight|TexelSunset|TexelForest|TexelGraphite|TexelRose' "$ROOT/Texel.xcodeproj/project.pbxproj" || true
+            echo
+            echo "=== ICON / ASSET FILE TYPES AND SIZES ==="
+            find "$ROOT/Texel/Resources/Assets.xcassets" "$ROOT/Texel/Resources/Texel.icon" -type f -exec file {} \; -exec stat -f '%z bytes %N' {} \;
+          } 2>&1 | tee "$OUT"
+
+      - name: Upload Texel asset audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-assets-audit
+          path: ${{ runner.temp }}/texel-assets-audit.txt
+          retention-days: 14
