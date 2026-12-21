@@ -51,10 +51,20 @@ final class XeniOSCore {
     private var attached = false
     private var initialized = false
 
-    /// The engine framework is expected at PrivateFrameworks/XeniOS.framework/XeniOS.
+    /// Load the embedded iOS framework from the app's Frameworks directory.
+    /// Keep PrivateFrameworks as a fallback for hosts that package it there.
     init(storagePath: String, contentPath: String, cachePath: String, commandLine: String? = nil) throws {
-        let binary = (Bundle.main.privateFrameworksPath ?? "") + "/XeniOS.framework/XeniOS"
-        guard let loaded = dlopen(binary, RTLD_NOW | RTLD_LOCAL) else {
+        let candidates = [
+            Bundle.main.bundleURL.appendingPathComponent("Frameworks/XeniOS.framework/XeniOS"),
+            Bundle.main.privateFrameworksURL?.appendingPathComponent("XeniOS.framework/XeniOS")
+        ].compactMap { $0 }
+
+        var loaded: UnsafeMutableRawPointer?
+        for url in candidates {
+            loaded = dlopen(url.path, RTLD_NOW | RTLD_LOCAL)
+            if loaded != nil { break }
+        }
+        guard let loaded else {
             throw CoreError.missingFramework
         }
         handle = loaded
