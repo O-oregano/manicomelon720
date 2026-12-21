@@ -1,0 +1,159 @@
+name: XeniOS engine extraction probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/xenios-engine-extraction
+    paths:
+      - ".github/workflows/probe-xenios-engine.yml"
+      - "docs/XENIOS-ENGINE-EXTRACTION-STATUS.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xenios-engine-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe-ios-engine:
+    name: Configure and compile XeniOS engine subsystems
+    runs-on: xcode-27
+    timeout-minutes: 360
+    steps:
+      - name: Checkout pinned XeniOS source
+        uses: actions/checkout@v4
+        with:
+          repository: xenios-jp/XeniOS
+          ref: ab7a8608fc9953f947c94114650cd7b50df20c10
+          fetch-depth: 0
+          submodules: false
+
+      - name: Select Xcode 27
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$xcode" ]; then
+            echo "::error::Xcode 27 was not found on this runner."
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install Metal Toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if sudo xcodebuild -downloadComponent MetalToolchain; then
+              xcrun --sdk iphoneos metal --version
+              exit 0
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              delay=$((attempt * 30))
+              echo "::warning::Metal Toolchain download attempt $attempt failed; retrying in ${delay}s"
+              sleep "$delay"
+            fi
+          done
+          echo "::error::Metal Toolchain download failed after 5 attempts"
+          exit 1
+
+      - name: Cache Slang shader compiler
+        id: cache-slang
+        uses: actions/cache@v4
+        with:
+          path: .slang
+          key: ${{ runner.os }}-${{ runner.arch }}-xenios-slang-2026.8
+
+      - name: Download Slang
+        if: steps.cache-slang.outputs.cache-hit != 'true'
+        run: ./xenia-build.py slang
+
+      - name: Set up Apple dependencies and data
+        uses: ./.github/actions/apple-dependencies
+
+      - name: Build native shader compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool=host-tool/xenia-shader-cc
+          if [ ! -x "$tool" ]; then
+            cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DXENIA_ENABLE_LTO=OFF
+            cmake --build build-host --target xenia-shader-cc
+            built="$(find build-host -type f -name xenia-shader-cc -perm -u+x -print -quit)"
+            test -n "$built"
+            mkdir -p host-tool
+            cp "$built" "$tool"
+          fi
+          echo "XENIA_SHADER_CC=$GITHUB_WORKSPACE/$tool" >> "$GITHUB_ENV"
+
+      - name: Prepare Metal shader headers
+        uses: ./.github/actions/apple-shaders
+        with:
+          build-dir: build-ios
+
+      - name: Configure iOS arm64 engine graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build-ios -G "Ninja Multi-Config" \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 \
+            -DCMAKE_CONFIGURATION_TYPES=Release \
+            -DXENIA_ENABLE_LTO=OFF \
+            -DXENIA_BUILD_IOS_TRACE_APP=OFF \
+            -DXENIA_IOS_COMPATIBILITY_DATA_DIR="${GITHUB_WORKSPACE}/build/data_repos/game-compatibility" \
+            -DXENIA_IOS_HOST_SHADER_COMPILER="${XENIA_SHADER_CC}"
+          ninja -C build-ios -t targets all | sort > "$RUNNER_TEMP/xenios-targets.txt"
+          grep -E '^(xenia-(apu|base|core|cpu|cpu-backend-a64|gpu|gpu-metal|hid|hid-touch|kernel|patcher|ui-ios|ui-metal|vfs)):' "$RUNNER_TEMP/xenios-targets.txt" || true
+
+      - name: Compile engine subsystems without the app target
+        shell: bash
+        run: |
+          set -euo pipefail
+          targets=(
+            xenia-base
+            xenia-core
+            xenia-cpu
+            xenia-cpu-backend-a64
+            xenia-gpu
+            xenia-gpu-metal
+            xenia-kernel
+            xenia-apu
+            xenia-apu-phase
+            xenia-apu-voice-apple
+            xenia-hid
+            xenia-hid-touch
+            xenia-patcher
+            xenia-vfs
+          )
+          : > "$RUNNER_TEMP/engine-target-results.txt"
+          for target in "${targets[@]}"; do
+            if ! grep -qE "^(${target}:|.*: phony$)" "$RUNNER_TEMP/xenios-targets.txt"; then
+              echo "MISSING: $target" | tee -a "$RUNNER_TEMP/engine-target-results.txt"
+              exit 1
+            fi
+            echo "===== BUILD $target =====" | tee -a "$RUNNER_TEMP/engine-target-results.txt"
+            cmake --build build-ios --config Release --target "$target" --parallel 4 2>&1 | tee "$RUNNER_TEMP/$target.log"
+            echo "PASS: $target" | tee -a "$RUNNER_TEMP/engine-target-results.txt"
+          done
+          echo "ENGINE_SUBSYSTEMS_COMPILED_WITHOUT_XENIA_APP=YES" | tee -a "$RUNNER_TEMP/engine-target-results.txt"
+
+      - name: Upload engine extraction probe report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xenios-engine-extraction-probe
+          path: |
+            ${{ runner.temp }}/xenios-targets.txt
+            ${{ runner.temp }}/engine-target-results.txt
+            ${{ runner.temp }}/xenia-*.log
+            build-ios/CMakeCache.txt
+          if-no-files-found: warn
+          retention-days: 14
