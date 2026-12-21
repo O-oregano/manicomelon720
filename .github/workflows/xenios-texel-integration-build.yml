@@ -42,7 +42,8 @@ jobs:
           git clone https://git.intrapixel.com/texel/Texel.git "$RUNNER_TEMP/Texel"
           git -C "$RUNNER_TEMP/Texel" checkout adb03092da2fec7919fa73d64512d538eb02097a
           test -d "$RUNNER_TEMP/Texel/Texel.xcodeproj"
-          echo "TEXEL_ROOT=$RUNNER_TEMP/Texel" >> "$GITHUB_ENV"
+          export TEXEL_ROOT="$RUNNER_TEMP/Texel"
+          echo "TEXEL_ROOT=$TEXEL_ROOT" >> "$GITHUB_ENV"
           echo "Texel commit: $(git -C "$RUNNER_TEMP/Texel" rev-parse HEAD)"
           # Xcode 26.3 lacks GeometryProxy.reservedRegions(kind:); temporarily
           # disable notch cutout calculations in this CI-only source checkout.
