@@ -9,12 +9,20 @@
 #include "xenia/emulator.h"
 #include "xenia/gpu/metal/metal_graphics_system.h"
 #include "xenia/hid/input_driver.h"
+#include "xenia/hid/touch/touch_hid_ios.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
 #include "xenia/ui/window.h"
 
+extern "C" void* xe_texel_touch_host_attach(
+    xe::ui::IOSWindowedAppContext* context, void* metal_view,
+    void* view_controller);
+extern "C" void xe_texel_touch_host_detach(
+    void* touch_host, xe::ui::IOSWindowedAppContext* context);
+
 struct xe_texel_session {
-  // Declaration order matters: emulator is destroyed before window/context.
+  // UIKit's touch model and overlay outlive the input driver and emulator.
   xe::ui::IOSWindowedAppContext ios_context;
+  void* touch_host = nullptr;
   std::unique_ptr<xe::ui::Window> display_window;
   std::unique_ptr<xe::Emulator> emulator;
   bool initialized = false;
@@ -51,19 +59,27 @@ extern "C" xe_texel_result xe_texel_session_attach_ios_view(
   if (!session || !metal_view || !view_controller) {
     return XE_TEXEL_INVALID_ARGUMENT;
   }
-  if (session->display_window || session->initialized) {
+  if (session->display_window || session->initialized || session->touch_host) {
     return XE_TEXEL_INVALID_STATE;
   }
   try {
-    // UIKit owns these objects. The context only keeps non-owning references.
     session->ios_context.set_metal_view(static_cast<UIView*>(metal_view));
     session->ios_context.set_view_controller(
         static_cast<UIViewController*>(view_controller));
+    session->touch_host = xe_texel_touch_host_attach(
+        &session->ios_context, metal_view, view_controller);
+    if (!session->touch_host) {
+      session->ios_context.set_metal_view(nullptr);
+      session->ios_context.set_view_controller(nullptr);
+      return XE_TEXEL_HOST_VIEW_FAILED;
+    }
     session->display_window =
         xe::ui::Window::Create(session->ios_context, "Texel XeniOS", 1280, 720);
     if (!session->display_window || !session->display_window->Open() ||
         session->display_window->phase() != xe::ui::Window::Phase::kOpen) {
       session->display_window.reset();
+      xe_texel_touch_host_detach(session->touch_host, &session->ios_context);
+      session->touch_host = nullptr;
       session->ios_context.set_metal_view(nullptr);
       session->ios_context.set_view_controller(nullptr);
       return XE_TEXEL_HOST_VIEW_FAILED;
@@ -71,11 +87,19 @@ extern "C" xe_texel_result xe_texel_session_attach_ios_view(
     return XE_TEXEL_OK;
   } catch (const std::bad_alloc&) {
     session->display_window.reset();
+    if (session->touch_host) {
+      xe_texel_touch_host_detach(session->touch_host, &session->ios_context);
+      session->touch_host = nullptr;
+    }
     session->ios_context.set_metal_view(nullptr);
     session->ios_context.set_view_controller(nullptr);
     return XE_TEXEL_ALLOCATION_FAILED;
   } catch (...) {
     session->display_window.reset();
+    if (session->touch_host) {
+      xe_texel_touch_host_detach(session->touch_host, &session->ios_context);
+      session->touch_host = nullptr;
+    }
     session->ios_context.set_metal_view(nullptr);
     session->ios_context.set_view_controller(nullptr);
     return XE_TEXEL_HOST_VIEW_FAILED;
@@ -89,7 +113,7 @@ extern "C" xe_texel_result xe_texel_session_initialize(
   }
   if (!session->emulator || !session->display_window ||
       session->display_window->phase() != xe::ui::Window::Phase::kOpen ||
-      session->initialized) {
+      session->initialized || !session->touch_host) {
     return XE_TEXEL_INVALID_STATE;
   }
 
@@ -102,10 +126,10 @@ extern "C" xe_texel_result xe_texel_session_initialize(
         []() {
           return std::make_unique<xe::gpu::metal::MetalGraphicsSystem>();
         },
-        [](xe::ui::Window*) {
-          // Input drivers are added in the next integration stage. Returning
-          // an empty list is explicit; no fake controller is exposed.
-          return std::vector<std::unique_ptr<xe::hid::InputDriver>>{};
+        [](xe::ui::Window* window) {
+          std::vector<std::unique_ptr<xe::hid::InputDriver>> drivers;
+          drivers.push_back(xe::hid::touch::Create(window, 0));
+          return drivers;
         },
         use_interpreter != 0);
     if (XFAILED(setup_status)) {
@@ -157,20 +181,23 @@ extern "C" xe_texel_result xe_texel_session_detach_ios_view(
     session->emulator->Shutdown();
     session->initialized = false;
   }
-  if (!session->display_window) {
-    return XE_TEXEL_OK;
-  }
-  try {
-    if (session->display_window->phase() == xe::ui::Window::Phase::kOpen) {
-      session->display_window->RequestClose();
+  if (session->display_window) {
+    try {
+      if (session->display_window->phase() == xe::ui::Window::Phase::kOpen) {
+        session->display_window->RequestClose();
+      }
+      session->display_window.reset();
+    } catch (...) {
+      return XE_TEXEL_HOST_VIEW_FAILED;
     }
-    session->display_window.reset();
-    session->ios_context.set_metal_view(nullptr);
-    session->ios_context.set_view_controller(nullptr);
-    return XE_TEXEL_OK;
-  } catch (...) {
-    return XE_TEXEL_HOST_VIEW_FAILED;
   }
+  if (session->touch_host) {
+    xe_texel_touch_host_detach(session->touch_host, &session->ios_context);
+    session->touch_host = nullptr;
+  }
+  session->ios_context.set_metal_view(nullptr);
+  session->ios_context.set_view_controller(nullptr);
+  return XE_TEXEL_OK;
 }
 
 extern "C" void xe_texel_session_destroy(xe_texel_session* session) {
