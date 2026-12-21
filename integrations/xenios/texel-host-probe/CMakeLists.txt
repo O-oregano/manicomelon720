@@ -1,4 +1,4 @@
-add_library(xenia-texel-host STATIC
+add_library(xenia-texel-host SHARED
   xe_texel_host.cc
   # XeniOS' iOS guest-prompt context and UIKit document picker are host
   # services needed by kernel/core even when the desktop launcher is omitted.
@@ -11,10 +11,17 @@ add_library(xenia-texel-host STATIC
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/game/window_ios.mm"
   ios_host_warning_stub.cc
 )
+set_target_properties(xenia-texel-host PROPERTIES
+  OUTPUT_NAME XeniOS
+  FRAMEWORK TRUE
+  FRAMEWORK_VERSION A
+  MACOSX_FRAMEWORK_IDENTIFIER com.manicomelon720.xenios
+  PUBLIC_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/xe_texel_host.h"
+)
 target_include_directories(xenia-texel-host PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}"
 )
-target_link_libraries(xenia-texel-host PUBLIC
+target_link_libraries(xenia-texel-host PRIVATE
   xenia-apu
   xenia-apu-phase
   xenia-apu-voice-apple
