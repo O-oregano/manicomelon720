@@ -1,0 +1,153 @@
+import SwiftUI
+import UIKit
+
+/// Dedicated Texel player for Xbox 360 titles. The game file has already been copied
+/// into Texel's Documents/Games library by GameImporter.
+struct XeniOSPlayerView: View {
+    let game: Game
+    @Environment(LibraryStore.self) private var library
+    @State private var failure: String?
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            XeniOSPlayerControllerRepresentable(
+                gameURL: library.fileURL(for: game),
+                onFailure: { failure = $0 }
+            )
+            .ignoresSafeArea()
+
+            if let failure {
+                VStack(spacing: 12) {
+                    Image(systemName: "xmark.octagon.fill")
+                        .font(.system(size: 34))
+                    Text("XeniOS could not start this game")
+                        .font(.headline)
+                    Text(failure)
+                        .font(.callout)
+                        .multilineTextAlignment(.center)
+                        .textSelection(.enabled)
+                }
+                .foregroundStyle(.white)
+                .padding(24)
+                .background(.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 18))
+                .padding(24)
+            }
+        }
+        .background(.black)
+    }
+}
+
+@MainActor
+private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentable {
+    let gameURL: URL
+    let onFailure: (String) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(gameURL: gameURL, onFailure: onFailure)
+    }
+
+    func makeUIViewController(context: Context) -> XeniOSHostViewController {
+        let controller = XeniOSHostViewController()
+        controller.onDidAppear = { [weak controller, weak coordinator = context.coordinator] in
+            guard let controller, let coordinator else { return }
+            coordinator.start(surface: controller.surface, viewController: controller)
+        }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: XeniOSHostViewController, context: Context) {}
+
+    static func dismantleUIViewController(_ controller: XeniOSHostViewController, coordinator: Coordinator) {
+        coordinator.stop()
+        controller.onDidAppear = nil
+    }
+
+    @MainActor
+    final class Coordinator {
+        private let gameURL: URL
+        private let onFailure: (String) -> Void
+        private var core: XeniOSCore?
+        private var started = false
+
+        init(gameURL: URL, onFailure: @escaping (String) -> Void) {
+            self.gameURL = gameURL
+            self.onFailure = onFailure
+        }
+
+        func start(surface: XeniOSSurfaceView, viewController: UIViewController) {
+            guard !started else { return }
+            do {
+                let fileManager = FileManager.default
+                let support = try fileManager.url(
+                    for: .applicationSupportDirectory,
+                    in: .userDomainMask,
+                    appropriateFor: nil,
+                    create: true
+                ).appendingPathComponent("XeniOS", isDirectory: true)
+
+                let storage = support.appendingPathComponent("Storage", isDirectory: true)
+                let content = support.appendingPathComponent("Content", isDirectory: true)
+                let cache = support.appendingPathComponent("Cache", isDirectory: true)
+                for directory in [storage, content, cache] {
+                    try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+                }
+
+                guard fileManager.fileExists(atPath: gameURL.path) else {
+                    throw XeniOSCore.CoreError.engineFailure("game file lookup", -1)
+                }
+
+                let engine = try XeniOSCore(
+                    storagePath: storage.path,
+                    contentPath: content.path,
+                    cachePath: cache.path
+                )
+                core = engine
+                try engine.attach(surface: surface, viewController: viewController)
+                try engine.initialize()
+                try engine.launch(gameURL: gameURL)
+                engine.keepFrameworkLoaded()
+                started = true
+            } catch {
+                onFailure(error.localizedDescription)
+                stop()
+            }
+        }
+
+        func stop() {
+            guard let core else { return }
+            try? core.stop()
+            core.destroy()
+            self.core = nil
+            started = false
+        }
+    }
+}
+
+@MainActor
+private final class XeniOSHostViewController: UIViewController {
+    let surface = XeniOSSurfaceView()
+    var onDidAppear: (() -> Void)?
+
+    override func loadView() {
+        let root = UIView()
+        root.backgroundColor = .black
+        surface.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(surface)
+        NSLayoutConstraint.activate([
+            surface.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            surface.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            surface.topAnchor.constraint(equalTo: root.topAnchor),
+            surface.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+        ])
+        view = root
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        onDidAppear?()
+    }
+
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+    override var prefersStatusBarHidden: Bool { true }
+}
