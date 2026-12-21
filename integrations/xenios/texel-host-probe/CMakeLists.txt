@@ -1,6 +1,8 @@
 add_library(xenia-texel-host SHARED
   xe_texel_host.cc
   xe_texel_touch_host.mm
+  # Title metadata used by the native iOS UI support layer.
+  "${PROJECT_SOURCE_DIR}/src/xenia/app/game_title_db.cc"
   # XeniOS' iOS guest-prompt context and UIKit document picker are host
   # services needed by kernel/core even when the desktop launcher is omitted.
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/app/windowed_app_context_ios.mm"
@@ -21,7 +23,17 @@ set_target_properties(xenia-texel-host PROPERTIES
 )
 target_include_directories(xenia-texel-host PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${PROJECT_SOURCE_DIR}/third_party/rapidjson/include"
 )
+xe_embed_compressed_bundle(xenia-texel-host
+  "${XENIA_DATA_REPOS_DIR}/x360db/games.json"
+  game_db)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${PROJECT_SOURCE_DIR}/assets/xdb/games.json")
+xe_embed_compressed_bundle(xenia-texel-host
+  "${PROJECT_SOURCE_DIR}/assets/xdb/games.json"
+  xbox_db)
+
 target_link_libraries(xenia-texel-host PRIVATE
   xenia-apu
   xenia-apu-phase
@@ -34,6 +46,7 @@ target_link_libraries(xenia-texel-host PRIVATE
   xenia-gpu-metal
   xenia-hid
   xenia-hid-touch
+  xenia-helper-sdl
   xenia-kernel
   xenia-patcher
   xenia-ui
