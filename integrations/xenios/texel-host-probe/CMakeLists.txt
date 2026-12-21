@@ -44,6 +44,7 @@ target_link_libraries(xenia-texel-host PUBLIC
   "-framework MetalKit"
   "-framework QuartzCore"
   "-framework Security"
+  "-framework UniformTypeIdentifiers"
 )
 xe_target_defaults(xenia-texel-host)
 
