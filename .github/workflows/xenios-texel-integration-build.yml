@@ -97,6 +97,24 @@ jobs:
           puts 'XeniOS.framework added to the Texel Embed Frameworks phase.'
           RUBY
 
+      - name: Detect the app icon set in the pinned Texel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ASSETS="$TEXEL_ROOT/Texel/Resources/Assets.xcassets"
+          test -d "$ASSETS"
+          if [ -d "$ASSETS/Texel.appiconset" ]; then
+            APP_ICON_NAME="Texel"
+          elif [ -d "$ASSETS/AppIcon.appiconset" ]; then
+            APP_ICON_NAME="AppIcon"
+          else
+            APP_ICON_PATH="$(find "$ASSETS" -maxdepth 2 -type d -name '*.appiconset' -print -quit)"
+            test -n "$APP_ICON_PATH"
+            APP_ICON_NAME="$(basename "$APP_ICON_PATH" .appiconset)"
+          fi
+          echo "Using app icon set: $APP_ICON_NAME"
+          echo "APP_ICON_NAME=$APP_ICON_NAME" >> "$GITHUB_ENV"
+
       - name: Build unsigned Texel archive with iOS 26 minimum
         shell: bash
         run: |
@@ -108,6 +126,7 @@ jobs:
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/Texel-XeniOS.xcarchive" \
             IPHONEOS_DEPLOYMENT_TARGET=26.0 \
+            ASSETCATALOG_COMPILER_APPICON_NAME="$APP_ICON_NAME" \
             LD_RUNPATH_SEARCH_PATHS='$(inherited) @executable_path/Frameworks @loader_path/Frameworks' \
             CODE_SIGNING_ALLOWED=NO \
             archive 2>&1 | tee "$RUNNER_TEMP/texel-xenios-archive.log"
