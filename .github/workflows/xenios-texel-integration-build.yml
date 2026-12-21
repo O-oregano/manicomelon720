@@ -163,6 +163,14 @@ jobs:
           ALTERNATES_BACKUP="$RUNNER_TEMP/Texel-alternate-icons.disabled"
           # Replace the Icon Composer asset with a raster primary icon only in CI.
           cp -R "$FALLBACK_SOURCE" "$ASSETS/Texel.appiconset"
+          # The pinned Texel checkout references five absent SVG files in these image sets.
+          # Remove only these broken decorative sets from the CI copy so actool can finish.
+          rm -rf \
+            "$ASSETS/TexelRearIndigo.imageset" \
+            "$ASSETS/TexelLeftViolet.imageset" \
+            "$ASSETS/TexelRightBlue.imageset" \
+            "$ASSETS/TexelFrontAqua.imageset" \
+            "$ASSETS/TexelFloatingMint.imageset"
           mv "$ICON_COMPOSER" "$ICON_BACKUP"
           if [ -d "$ASSETS/AppIcons" ]; then
             mv "$ASSETS/AppIcons" "$ALTERNATES_BACKUP"
