@@ -52,7 +52,7 @@ replace_once(
 replace_once(
     "Texel/Views/GameLaunch.swift",
     "            || (system == .nintendoSwitch && SwitchCore.isInstalled)",
-    "            || (system == .nintendoSwitch && SwitchCore.isInstalled)\n            || (system == .xbox360 && XeniOSCore.isInstalled)"
+    "            || (system == .nintendoSwitch && SwitchCore.isInstalled)\n            || (system == .xbox360 && XeniOSFrameworkAvailability.isInstalled)"
 )
 replace_once(
     "Texel/Views/GameLaunch.swift",
