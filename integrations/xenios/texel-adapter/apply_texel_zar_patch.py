@@ -62,3 +62,51 @@ replace_once(
 print("Xbox 360 ZAR source patch completed.")
 
 # Diagnostic rebuild trigger: inspect exhaustive GameSystem switches in the pinned Texel checkout.
+
+# Keep Xbox 360 out of Libretro metadata databases; XeniOS owns its identity and input.
+replace_once(
+    "Texel/Import/CoverArt.swift",
+    '        case .wiiu: "Nintendo_-_Wii_U"\n',
+    '        case .wiiu: "Nintendo_-_Wii_U"\n        case .xbox360: "Microsoft_-_Xbox_360"\n'
+)
+replace_once(
+    "Texel/Models/GameCompatibility.swift",
+    "        case .wiiu:\n            return []",
+    "        case .wiiu, .xbox360:\n            return []"
+)
+replace_once(
+    "Texel/Import/GameIdentifier.swift",
+    "        case .wiiu, .n3ds, .vita, .nintendoSwitch: nil",
+    "        case .wiiu, .n3ds, .vita, .nintendoSwitch, .xbox360: nil"
+)
+replace_once(
+    "Texel/Mapping/MappingSceneView.swift",
+    "            case .gamecube, .dreamcast: .gameCube",
+    "            case .gamecube, .dreamcast, .xbox360: .gameCube"
+)
+replace_once(
+    "Texel/Mapping/MappingStore.swift",
+    "        case .wiiu, .nintendoSwitch:",
+    "        case .wiiu, .nintendoSwitch, .xbox360:"
+)
+replace_once(
+    "Texel/Skins/PadStyle.swift",
+    "        case .nintendoSwitch:\n            // Grey Joy-Con:",
+    "        case .nintendoSwitch:\n            // Grey Joy-Con:"
+)
+# Add a neutral dark Xbox-style controller skin without changing other consoles.
+replace_once(
+    "Texel/Skins/PadStyle.swift",
+    "        case .nintendoSwitch:\n            // Grey Joy-Con:",
+    "        case .xbox360:\n            return make(shell: [0x292B30, 0x111318], corner: 52, dpad: 0x202228, face: 0x202228, faceText: 0xE8E9EC, key: 0x34363D, keyText: 0xE8E9EC, label: 0xC8CAD0, stick: 0x181A1F)\n        case .nintendoSwitch:\n            // Grey Joy-Con:"
+)
+replace_once(
+    "Texel/Skins/PadStyle.swift",
+    '        case .nintendoSwitch: "Gray"\n',
+    '        case .nintendoSwitch: "Gray"\n        case .xbox360: "Carbon Black"\n'
+)
+replace_once(
+    "Texel/Skins/PadStyle.swift",
+    "        switch system {\n        case .nes, .gb, .gbc:",
+    "        switch system {\n        case .xbox360:\n            return PadSpec(\n                faces: diamond(top: (\"Y\", .x), right: (\"B\", .a), bottom: (\"A\", .b), left: (\"X\", .y)),\n                leftShoulders: [Key(label: \"LB\", pad: .l)], rightShoulders: [Key(label: \"RB\", pad: .r)],\n                keys: [Key(label: \"View\", pad: .select), Key(label: \"Menu\", pad: .start)], leftStick: true, rightStick: true)\n        case .nes, .gb, .gbc:"
+)
