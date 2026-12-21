@@ -74,7 +74,25 @@ jobs:
         run: ./xenia-build.py slang
 
       - name: Set up Apple dependencies and data
-        uses: ./xenios/.github/actions/apple-dependencies
+        working-directory: xenios
+        shell: bash
+        run: |
+          set -euo pipefail
+          modules=()
+          while read -r path; do
+            case "$path" in
+              third_party/DirectXShaderCompiler|third_party/mesa) continue ;;
+            esac
+            modules+=("$path")
+          done < <(git config -f .gitmodules --get-regexp '\\.path$' | cut -d' ' -f2-)
+          jobs="$(sysctl -n hw.ncpu)"
+          if [ "${#modules[@]}" -gt 0 ]; then
+            git submodule update --init --depth=1 -j"$jobs" -- "${modules[@]}"
+          fi
+          if git config -f .gitmodules --get-regexp '^submodule\\.third_party/wxWidgets\\.path$' >/dev/null 2>&1; then
+            git submodule update --init --recursive --depth=1 -j"$jobs" -- third_party/wxWidgets
+          fi
+          ./xenia-build.py fetchdata
 
       - name: Build native shader compiler
         working-directory: xenios
@@ -103,7 +121,16 @@ jobs:
           set -euo pipefail
           cp -R integrations/xenios/texel-host-probe xenios/texel-host-probe
           printf '\nadd_subdirectory("${PROJECT_SOURCE_DIR}/texel-host-probe")\n' >> xenios/CMakeLists.txt
-          cmake -S xenios -B xenios/build-ios -G "Ninja Multi-Config"             -DCMAKE_SYSTEM_NAME=iOS             -DCMAKE_OSX_SYSROOT=iphoneos             -DCMAKE_OSX_ARCHITECTURES=arm64             -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0             -DCMAKE_CONFIGURATION_TYPES=Release             -DXENIA_ENABLE_LTO=OFF             -DXENIA_BUILD_IOS_TRACE_APP=OFF             -DXENIA_IOS_COMPATIBILITY_DATA_DIR="$GITHUB_WORKSPACE/xenios/build/data_repos/game-compatibility"             -DXENIA_IOS_HOST_SHADER_COMPILER="$XENIA_SHADER_CC"
+          cmake -S xenios -B xenios/build-ios -G "Ninja Multi-Config" \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 \
+            -DCMAKE_CONFIGURATION_TYPES=Release \
+            -DXENIA_ENABLE_LTO=OFF \
+            -DXENIA_BUILD_IOS_TRACE_APP=OFF \
+            -DXENIA_IOS_COMPATIBILITY_DATA_DIR="$GITHUB_WORKSPACE/xenios/build/data_repos/game-compatibility" \
+            -DXENIA_IOS_HOST_SHADER_COMPILER="$XENIA_SHADER_CC"
 
       - name: Compile and link C ABI host smoke test
         shell: bash
