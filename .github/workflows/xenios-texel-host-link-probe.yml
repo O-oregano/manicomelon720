@@ -6,6 +6,7 @@ on:
     branches:
       - feature/xenios-host-link-probe
       - feature/xenios-texel-adapter-contract
+      - feature/xenios-touch-video-fix
     paths:
       - "integrations/xenios/texel-host-probe/**"
       - ".github/workflows/xenios-texel-host-link-probe.yml"
