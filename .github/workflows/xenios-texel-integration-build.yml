@@ -146,13 +146,14 @@ jobs:
           ICON_BACKUP="$RUNNER_TEMP/Texel.icon.disabled"
           ALTERNATES_BACKUP="$RUNNER_TEMP/Texel-alternate-icons.disabled"
           mv "$ICON_COMPOSER" "$ICON_BACKUP"
+          # Copy the fallback before moving its parent AppIcons directory.
+          cp -R "$FALLBACK_SOURCE" "$ASSETS/Texel.appiconset"
           # Keep only the temporary raster primary icon in the asset catalog.
           # The alternate icon sets are excluded from this CI archive because
           # actool fails while exporting them on the GitHub macOS runner.
           if [ -d "$ASSETS/AppIcons" ]; then
             mv "$ASSETS/AppIcons" "$ALTERNATES_BACKUP"
           fi
-          cp -R "$FALLBACK_SOURCE" "$ASSETS/Texel.appiconset"
           restore_icon_assets() {
             rm -rf "$ASSETS/Texel.appiconset"
             if [ -d "$ICON_BACKUP" ]; then
