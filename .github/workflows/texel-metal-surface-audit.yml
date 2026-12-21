@@ -47,13 +47,11 @@ jobs:
           cd /tmp/texel-source
           {
             echo "## Candidate Metal / window source files"
-            find . -type f \\( -name '*.swift' -o -name '*.m' -o -name '*.mm' -o -name '*.h' -o -name '*.hpp' -o -name '*.cpp' \\) \\
-              | grep -Ei 'metal|render|view|window|display|surface|game' \\
-              | head -n 250 || true
+            find . -type f | grep -E '\\.(swift|m|mm|h|hpp|cpp)$' | grep -Ei 'metal|render|view|window|display|surface|game' | head -n 250 || true
             echo
             echo "## Metal presentation symbols"
-            grep -RInE 'MTKView|CAMetalLayer|nextDrawable|presentDrawable|currentDrawable|MTLCommandBuffer|drawableSize' \\
-              --include='*.swift' --include='*.m' --include='*.mm' --include='*.h' --include='*.hpp' --include='*.cpp' . \\
+            grep -RInE 'MTKView|CAMetalLayer|nextDrawable|presentDrawable|currentDrawable|MTLCommandBuffer|drawableSize' \
+              --include='*.swift' --include='*.m' --include='*.mm' --include='*.h' --include='*.hpp' --include='*.cpp' . \
               | head -n 400 || true
           } > "$GITHUB_WORKSPACE/audit/metal-surface-inventory.txt"
           cat "$GITHUB_WORKSPACE/audit/metal-surface-inventory.txt" >> "$GITHUB_STEP_SUMMARY"
