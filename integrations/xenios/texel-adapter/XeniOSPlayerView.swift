@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -65,6 +66,10 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
 
     @MainActor
     final class Coordinator {
+        private let videoLogger = Logger(
+            subsystem: Bundle.main.bundleIdentifier ?? "Texel",
+            category: "XeniOS.Video"
+        )
         private let gameURL: URL
         private let onFailure: (String) -> Void
         private var core: XeniOSCore?
@@ -77,6 +82,7 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
 
         func start(surface: XeniOSSurfaceView, viewController: UIViewController) {
             guard !started else { return }
+            videoLogger.notice("Player coordinator start requested; surface window=\(surface.window == nil ? "nil" : "attached", privacy: .public)")
             do {
                 let fileManager = FileManager.default
                 let support = try fileManager.url(
@@ -104,11 +110,15 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
                 )
                 core = engine
                 try engine.attach(surface: surface, viewController: viewController)
+                videoLogger.notice("Stage complete: surface attached")
                 try engine.initialize()
+                videoLogger.notice("Stage complete: engine initialized")
                 try engine.launch(gameURL: gameURL)
+                videoLogger.notice("Stage complete: game launch accepted")
                 engine.keepFrameworkLoaded()
                 started = true
             } catch {
+                videoLogger.error("Player startup failed: \(error.localizedDescription, privacy: .public)")
                 onFailure(error.localizedDescription)
                 stop()
             }
