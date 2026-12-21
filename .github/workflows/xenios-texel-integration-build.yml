@@ -7,6 +7,7 @@ on:
     branches:
       - feature/xenios-texel-runtime-integration
       - feature/xenios-zar-launch-flow
+      - feature/xenios-touch-video-fix
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
@@ -87,7 +88,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: 50732721478
+          run-id: 50904559833
           name: xenios-texel-framework-ios-arm64
           path: ${{ runner.temp }}/xenios-artifact
 
