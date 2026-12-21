@@ -2,15 +2,18 @@ import Darwin
 import Foundation
 import UIKit
 
-/// Swift owner for the opaque XeniOS C ABI session.
-/// Add this file and the C++ bridge framework to Texel's iOS target when integrating the engine.
-@MainActor
-final class XeniOSCore {
-    /// True when the integration build embeds the XeniOS dynamic framework.
+/// Nonisolated availability check so Texel's launch eligibility remains synchronous.
+enum XeniOSFrameworkAvailability {
     static var isInstalled: Bool {
         let binary = Bundle.main.bundleURL.appendingPathComponent("Frameworks/XeniOS.framework/XeniOS")
         return FileManager.default.fileExists(atPath: binary.path)
     }
+}
+
+/// Swift owner for the opaque XeniOS C ABI session.
+/// Add this file and the C++ bridge framework to Texel's iOS target when integrating the engine.
+@MainActor
+final class XeniOSCore {
     enum CoreError: LocalizedError {
         case missingFramework
         case missingSymbol(String)
