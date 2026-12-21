@@ -56,6 +56,41 @@ jobs:
           } > "$GITHUB_WORKSPACE/audit/metal-surface-inventory.txt"
           cat "$GITHUB_WORKSPACE/audit/metal-surface-inventory.txt" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Capture concrete Texel adapter reference sources
+        if: steps.source.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd /tmp/texel-source
+          mkdir -p "$GITHUB_WORKSPACE/audit/reference-source"
+          files=(
+            "Texel/Emulation/HardwareRender/TexelHardwareRender.h"
+            "Texel/Emulation/EmulatorSession.swift"
+            "Texel/Emulation/LibretroHost.swift"
+            "Texel/Emulation/WiiU/CemuCore.swift"
+            "Texel/Emulation/WiiU/WiiUPlayerView.swift"
+            "Texel/Emulation/WiiU/WiiUSession.swift"
+            "Texel/Emulation/Switch/SwitchCore.swift"
+            "Texel/Emulation/Switch/SwitchPlayerView.swift"
+          )
+          : > "$GITHUB_WORKSPACE/audit/reference-source-index.txt"
+          for file in "${files[@]}"; do
+            if [ -f "$file" ]; then
+              mkdir -p "$GITHUB_WORKSPACE/audit/reference-source/$(dirname "$file")"
+              cp "$file" "$GITHUB_WORKSPACE/audit/reference-source/$file"
+              printf 'FOUND %s\n' "$file" >> "$GITHUB_WORKSPACE/audit/reference-source-index.txt"
+            else
+              printf 'MISSING %s\n' "$file" >> "$GITHUB_WORKSPACE/audit/reference-source-index.txt"
+            fi
+          done
+          {
+            echo "## Concrete adapter reference source files"
+            cat "$GITHUB_WORKSPACE/audit/reference-source-index.txt"
+            echo
+            echo "## Key native integration entry points"
+            grep -RInE 'CAMetalLayer|UIView|UIViewController|Cemu|WiiU|EmulatorSession|start\(|stop\(|launch|setup|drawableSize|texel_hw_' "$GITHUB_WORKSPACE/audit/reference-source" || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload source audit report
         if: always()
         uses: actions/upload-artifact@v4
