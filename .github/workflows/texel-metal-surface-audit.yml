@@ -1,0 +1,67 @@
+name: Texel Metal surface source audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/texel-metal-surface-audit
+    paths:
+      - ".github/workflows/texel-metal-surface-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-texel-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+
+      - name: Check official Texel source availability
+        id: source
+        shell: bash
+        run: |
+          set -uo pipefail
+          URL="https://git.intrapixel.com/texel/Texel.git"
+          mkdir -p audit
+          if git ls-remote "$URL" HEAD > audit/remote-head.txt 2> audit/remote-error.txt; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            git clone --depth 1 "$URL" /tmp/texel-source
+            git -C /tmp/texel-source rev-parse HEAD > audit/texel-commit.txt
+            echo "## Official Texel source" >> "$GITHUB_STEP_SUMMARY"
+            echo "Repository was reachable. Pinned checkout:" >> "$GITHUB_STEP_SUMMARY"
+            cat audit/texel-commit.txt >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "## Official Texel source unavailable" >> "$GITHUB_STEP_SUMMARY"
+            echo "git ls-remote could not access the upstream repository." >> "$GITHUB_STEP_SUMMARY"
+            cat audit/remote-error.txt >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Inventory Metal and window presentation APIs
+        if: steps.source.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd /tmp/texel-source
+          {
+            echo "## Candidate Metal / window source files"
+            find . -type f \\( -name '*.swift' -o -name '*.m' -o -name '*.mm' -o -name '*.h' -o -name '*.hpp' -o -name '*.cpp' \\) \\
+              | grep -Ei 'metal|render|view|window|display|surface|game' \\
+              | head -n 250 || true
+            echo
+            echo "## Metal presentation symbols"
+            grep -RInE 'MTKView|CAMetalLayer|nextDrawable|presentDrawable|currentDrawable|MTLCommandBuffer|drawableSize' \\
+              --include='*.swift' --include='*.m' --include='*.mm' --include='*.h' --include='*.hpp' --include='*.cpp' . \\
+              | head -n 400 || true
+          } > "$GITHUB_WORKSPACE/audit/metal-surface-inventory.txt"
+          cat "$GITHUB_WORKSPACE/audit/metal-surface-inventory.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload source audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-metal-surface-audit
+          path: audit/
+          if-no-files-found: error
