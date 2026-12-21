@@ -1,90 +1,69 @@
 # XeniOS host bridge design for Texel
 
-Status: design only. No XeniOS runtime is linked into Texel yet.
+Status: iOS arm64 engine-link and C ABI smoke probe passed. Production runtime integration is not implemented.
 
-## Evidence from the pinned XeniOS source
+## Verified build boundary
 
-The engine-subsystem probe for XeniOS source commit `a33ac19160b56baf169011eba1f8e5e119e029f7` built the following CMake targets for iOS arm64 / iOS 26.0:
+The pinned XeniOS source is `xenios-jp/XeniOS` at `ab7a8608fc9953f947c94114650cd7b50df20c10`. The host-link workflow builds the selected engine dependency closure and links a small C ABI smoke executable without linking XeniOS's UIKit application entry point.
 
-- `xenia-base`, `xenia-core`
-- `xenia-cpu`, `xenia-cpu-backend-a64`
-- `xenia-gpu`, `xenia-gpu-metal`
-- `xenia-kernel`, `xenia-apu`, `xenia-apu-phase`, `xenia-apu-voice-apple`
-- `xenia-hid`, `xenia-hid-touch`
-- `xenia-patcher`, `xenia-vfs`
+The current probe exposes:
+- `xe_texel_abi_version()`
+- `xe_texel_session_create(...)`
+- `xe_texel_session_destroy(...)`
 
-The probe compiled these targets individually. It did **not** link the complete dependency closure into a reusable library and did not boot a title.
+The create function only constructs `xe::Emulator`. It does not initialize the emulator, create graphics/audio/input subsystems, attach a display surface, or launch a title. The successful link therefore proves symbol/dependency compatibility for this host probe, not a usable emulator runtime.
 
-Source inspection establishes two important boundaries:
+## Important API finding
 
-1. `src/xenia/app/CMakeLists.txt` returns early for iOS after including `cmake/ios/App.cmake`. The iOS app target is therefore not the same build path as the non-iOS `xenia-app` executable.
-2. `src/xenia/ui/ios/CMakeLists.txt` defines `xenia-ui-ios`, a large UIKit application layer containing the app delegate, launcher, settings, game windows, and lifecycle. `src/xenia/ui/ios/app/windowed_app_main_ios.mm` owns `main()` and calls `UIApplicationMain`.
+In the pinned `src/xenia/emulator.h`, `xe::Emulator` requires a host-owned setup sequence:
+1. Construct the `Emulator` with sandbox storage/content/cache paths.
+2. Call `Emulator::Setup(...)` with a host display window, optional ImGui drawer, CPU backend requirement, and audio/GPU/input factories.
+3. Call `Emulator::SetupSubsystems()` after per-game configuration is applied.
+4. Use the appropriate title-launch path from the host integration.
+5. Tear down subsystems and emulator state on a controlled lifecycle.
 
-Texel must remain the host application. The XeniOS app entry point, app delegate, launcher, and UIKit application shell must not be embedded or started from the Texel process.
+The existing XeniOS `EmulatorWindow` is part of its app UI layer and owns window/presenter/input interactions. It must not simply be embedded in Texel. Texel must provide an adapter implementing the required Xenia UI window/presenter abstractions or an equivalent supported surface bridge.
 
-## Proposed boundary
+## Production integration requirements
 
-Build a separate static engine target from the XeniOS engine libraries and a small Objective-C++ adapter. The adapter must own an opaque C++ session object and expose only a stable C ABI to Swift.
+### 1. Host-owned display and graphics
+- Keep Texel as the sole UIKit application and window owner.
+- Bridge Texel's Metal view/drawable into XeniOS's Metal graphics backend.
+- Do not instantiate XeniOS's app delegate, launcher, `EmulatorWindow`, or `main()`.
+- Verify drawable lifecycle, resize, orientation, frame pacing, and teardown before exposing game launch.
 
-The C ABI must not expose C++ classes, STL containers, exceptions, Objective-C objects, or XeniOS internal headers to Swift.
+### 2. Audio and input
+- Supply an audio factory that uses the iOS audio backend and obeys Texel's audio-session ownership.
+- Supply an input factory that maps GameController/touch input to XeniOS HID.
+- Ensure all host UI callbacks are marshalled to the main thread.
 
-Proposed first-pass header shape (not implemented yet):
+### 3. Session lifecycle and C ABI
+- Keep C++ types, STL containers, exceptions, and Objective-C objects behind the C ABI.
+- Add explicit prepare/setup, load-title, stop, status, and error functions only after the host surface and factory contracts are implemented.
+- Every C ABI entry point must catch C++ exceptions and return a stable result code.
+- Destruction must stop active titles, tear down subsystems, join worker threads, and be safe to call once.
+- Do not report "ready" merely because the `Emulator` constructor succeeded.
 
-```c
-#pragma once
-#include <stdint.h>
+### 4. Swift integration
+- Add a Swift owner for the opaque session handle only after the C header is part of the Texel Xcode target/module map.
+- Swift must own paths under the app sandbox and serialize lifecycle operations.
+- UI state must distinguish created, preparing, ready, running, stopping, stopped, and failed.
+- The Swift layer must not call into the engine from arbitrary UI callbacks while teardown is in progress.
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+### 5. Validation gates
+1. **Link gate — passed:** iOS arm64 C ABI smoke executable links against the selected engine libraries.
+2. **Constructor gate — passed in smoke test:** opaque session allocation and destruction link and execute in the CI smoke executable.
+3. **Setup gate — pending:** create a host-owned display/window adapter and successfully call `Emulator::Setup`.
+4. **Subsystem gate — pending:** start and stop Metal, audio, and HID through Texel-owned factories.
+5. **Lifecycle gate — pending:** repeat prepare/load/stop/destroy cycles and verify error propagation and thread teardown.
+6. **Device gate — pending:** install a test IPA and verify rendering/input/audio on the target iPhone.
+7. **Game gate — pending:** launch a user-provided game image only after the prior gates pass.
+8. **JIT gate — separate:** verify the actual execution backend and any required JIT permission path on the target iOS version. A successful arm64 build does not establish JIT availability.
 
-typedef struct xe_host_session xe_host_session;
+## Immediate next implementation
 
-typedef enum xe_host_result {
-  XE_HOST_OK = 0,
-  XE_HOST_INVALID_ARGUMENT = 1,
-  XE_HOST_NOT_READY = 2,
-  XE_HOST_INIT_FAILED = 3,
-  XE_HOST_RUNTIME_FAILED = 4
-} xe_host_result;
+Do not extend the C ABI with a fake `prepare` function that merely returns success. First inspect and implement the narrowest Texel-owned host surface adapter for XeniOS's `ui::Window` / Metal presentation requirements. Then wire real audio and HID factories and expose the lifecycle through the C ABI. This is the blocking engineering task before a meaningful Swift wrapper or integrated IPA can be produced.
 
-uint32_t xe_host_abi_version(void);
-xe_host_result xe_host_session_create(
-    const char *storage_path,
-    const char *content_path,
-    const char *cache_path,
-    xe_host_session **out_session);
-void xe_host_session_destroy(xe_host_session *session);
-xe_host_result xe_host_session_prepare(xe_host_session *session);
-xe_host_result xe_host_session_load_path(
-    xe_host_session *session, const char *game_path);
-xe_host_result xe_host_session_stop(xe_host_session *session);
+## Distribution and legal boundaries
 
-#ifdef __cplusplus
-}
-#endif
-```
-
-This is a design sketch, not a claim that these functions already exist. GPU surface attachment, audio output, controller input, JIT readiness, and asynchronous status/error callbacks still need a reviewed contract before implementation.
-
-## Lifecycle and threading rules
-
-- Create and destroy the session on a controlled host-owned lifecycle; destruction must join any XeniOS worker threads before releasing state.
-- Never call UIKit or Texel UI APIs from XeniOS worker threads.
-- Keep GPU presentation behind a dedicated host adapter. The current XeniOS Metal renderer expects its own iOS window/surface abstractions; compiling `xenia-gpu-metal` alone does not prove it can render into Texel's view.
-- Audio and HID must be injected through host-owned adapters rather than constructing the XeniOS launcher.
-- Marshal callbacks to the Texel main thread and define cancellation/teardown behavior before exposing asynchronous boot.
-- Keep all filesystem paths inside the app's sandbox and never bundle proprietary Xbox firmware, keys, game images, or user content.
-- Treat JIT as a runtime capability gate. A successful arm64 build does not establish that JIT is available on a particular iOS installation.
-
-## Required next validation gates
-
-1. **Link probe:** link the full engine dependency closure into a static archive or test host without linking `xenia-ui-ios`, `windowed_app_main_ios.mm`, or another `main()`.
-2. **ABI smoke test:** compile a tiny Objective-C++ host that includes only the C header, creates a session, checks ABI version, and destroys it without loading a game.
-3. **Lifecycle test:** verify repeated create/prepare/stop/destroy cycles and error propagation.
-4. **Metal host test:** prove that a Texel-owned Metal surface can be attached and presented without starting XeniOS's UIKit app.
-5. **Runtime test:** only after the previous gates pass, test a legally obtained user-provided game image on device with an explicitly verified JIT path.
-
-## Current conclusion
-
-The source layout supports an engine/host separation in principle, but the successful probe is only a compile milestone. The next implementation should be a minimal host target and ABI smoke test, not a merge of the standalone XeniOS app into Texel.
+Keep proprietary Xbox firmware, keys, game images, and user content out of the repository and build artifacts. Users must provide content they have rights to use. Preserve XeniOS, Texel, and dependency license notices and review redistribution obligations before shipping.
