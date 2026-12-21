@@ -212,16 +212,23 @@ jobs:
               changed = False
               for item in data.get("images", []):
                   filename = item.get("filename")
-                  if filename and not (folder / filename).exists():
-                      if Path(filename).suffix.lower() != ".svg":
-                          raise SystemExit("Unexpected missing non-SVG asset: " + str(folder / filename))
-                      replacement = Path(filename).with_suffix(".png").name
-                      (folder / replacement).write_bytes(png)
-                      item["filename"] = replacement
+                  if filename and Path(filename).suffix.lower() == ".svg":
+                      # These upstream SVGs are absent or unusable in the pinned
+                      # Texel snapshot. Always redirect the asset catalog entry
+                      # to a known-valid raster placeholder, even if a broken
+                      # zero-canvas SVG file happens to exist in the checkout.
+                      raster_name = Path(filename).with_suffix(".png").name
+                      (folder / raster_name).write_bytes(png)
+                      item["filename"] = raster_name
                       changed = True
-                      print("Created transparent PNG placeholder: " + name + "/" + replacement)
+                      print("Replaced SVG asset with transparent PNG placeholder: " + name + "/" + raster_name)
+                  elif filename and not (folder / filename).is_file():
+                      raise SystemExit("Missing non-SVG asset: " + str(folder / filename))
               if changed:
                   manifest.write_text(json.dumps(data, indent=2) + "\n")
+              remaining_svg = [item.get("filename") for item in data.get("images", []) if item.get("filename") and Path(item["filename"]).suffix.lower() == ".svg"]
+              if remaining_svg:
+                  raise SystemExit("Unconverted SVG asset references remain: " + repr(remaining_svg))
           PY
           mv "$ICON_COMPOSER" "$ICON_BACKUP"
           if [ -d "$ASSETS/AppIcons" ]; then
