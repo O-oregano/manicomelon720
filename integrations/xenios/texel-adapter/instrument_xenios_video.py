@@ -410,11 +410,22 @@ if window_text.count(anchor) != 1:
     raise SystemExit("Could not locate iOS window opened point")
 window_text = window_text.replace(anchor, replacement, 1)
 
-anchor = '''  TexelIOSWindowDiagnostic("ios_window_create_surface_requested",
+anchor = '''std::unique_ptr<Surface> iOSWindow::CreateSurfaceImpl(Surface::TypeFlags allowed_types) {
+  if (!view_) {
+    return nullptr;
+  }
+  if (allowed_types & (1 << Surface::kTypeIndex_iOSUIView)) {
+    return std::make_unique<iOSUIViewSurface>(view_);
+  }
+  return nullptr;
+}'''
+replacement = '''std::unique_ptr<Surface> iOSWindow::CreateSurfaceImpl(Surface::TypeFlags allowed_types) {
+  TexelIOSWindowDiagnostic("ios_window_create_surface_requested",
       [NSString stringWithFormat:@"view=%p allowed_types=0x%x ios_uiview_bit=0x%x",
        view_, allowed_types, (1u << Surface::kTypeIndex_iOSUIView)]);
   if (!view_) {
     TexelIOSWindowDiagnostic("ios_window_create_surface_no_view", @"Native view is nil");
+    return nullptr;
   }
   if (allowed_types & (1 << Surface::kTypeIndex_iOSUIView)) {
     TexelIOSWindowDiagnostic("ios_window_create_surface",
@@ -423,12 +434,9 @@ anchor = '''  TexelIOSWindowDiagnostic("ios_window_create_surface_requested",
   }
   TexelIOSWindowDiagnostic("ios_window_create_surface_unsupported",
       [NSString stringWithFormat:@"allowed_types=0x%x ios_uiview_bit=0x%x",
-       allowed_types, (1u << Surface::kTypeIndex_iOSUIView)]);'''
-replacement = '''  if (allowed_types & (1 << Surface::kTypeIndex_iOSUIView)) {
-    TexelIOSWindowDiagnostic("ios_window_create_surface",
-        [NSString stringWithFormat:@"view=%p bounds=%@", view_, NSStringFromCGRect(view_.bounds)]);
-    return std::make_unique<iOSUIViewSurface>(view_);
-  }'''
+       allowed_types, (1u << Surface::kTypeIndex_iOSUIView)]);
+  return nullptr;
+}'''
 if window_text.count(anchor) != 1:
     raise SystemExit("Could not locate iOS surface creation point")
 window_text = window_text.replace(anchor, replacement, 1)
