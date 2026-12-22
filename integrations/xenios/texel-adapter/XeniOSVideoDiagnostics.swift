@@ -1,5 +1,4 @@
 import Foundation
-import UIKit
 
 /// On-device diagnostic file for users who cannot attach Xcode or macOS Console.
 enum XeniOSVideoDiagnostics {
@@ -13,8 +12,7 @@ enum XeniOSVideoDiagnostics {
         XeniOS video diagnostics
         Started: \(ISO8601DateFormatter().string(from: Date()))
         Game extension: \(gameURL.pathExtension)
-        Device: \(UIDevice.current.model)
-        iOS: \(UIDevice.current.systemVersion)
+        OS: \(ProcessInfo.processInfo.operatingSystemVersionString)
         ----------------------------------------
         
         """
