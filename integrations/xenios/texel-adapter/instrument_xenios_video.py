@@ -104,7 +104,7 @@ replacement = """  static std::atomic<uint64_t> texel_diagnostic_frame{0};
   if (!drawable) {
     XELOGW("Metal PaintAndPresentImpl failed to get drawable");
     TexelVideoDiagnostic("drawable_unavailable",
-        [NSString stringWithFormat:@"frame=%llu layer=%p bounds=%.0fx%.0f drawable=%.0fx%.0f",
+        [NSString stringWithFormat:@"frame=%llu layer=%p bounds=%ux%u drawable=%.0fx%.0f",
          (unsigned long long)texel_frame, metal_layer_,
          surface_width_in_points_, surface_height_in_points_,
          metal_layer_.drawableSize.width, metal_layer_.drawableSize.height]);
