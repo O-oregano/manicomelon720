@@ -97,7 +97,7 @@ final class XeniOSCore {
         detachView = try symbol("xe_texel_session_detach_ios_view", as: Detach.self)
         destroySession = try symbol("xe_texel_session_destroy", as: Destroy.self)
 
-        Self.videoLogger.notice("Framework loaded; C ABI version=\(abiVersion(), privacy: .public)")
+        Self.videoLogger.notice("Framework loaded; C ABI version=\(self.abiVersion(), privacy: .public)")
         guard abiVersion() == 3 else {
             throw CoreError.engineFailure("ABI version check", Int32(abiVersion()))
         }
@@ -128,7 +128,7 @@ final class XeniOSCore {
     func attach(surface: XeniOSSurfaceView, viewController: UIViewController) throws {
         guard let session, !attached, surface.window != nil else { throw CoreError.invalidState }
         let layer = surface.metalLayer
-        Self.videoLogger.notice("Attaching iOS surface; device=\(layer.device?.name ?? "nil", privacy: .public), pixelFormat=\(layer.pixelFormat.rawValue, privacy: .public), bounds=\(NSStringFromCGRect(surface.bounds), privacy: .public), drawableSize=\(NSStringFromCGSize(layer.drawableSize), privacy: .public)")
+        Self.videoLogger.notice("Attaching iOS surface; device=\(layer.device?.name ?? "nil", privacy: .public), pixelFormat=\(layer.pixelFormat.rawValue, privacy: .public), bounds=\(NSCoder.string(for: surface.bounds), privacy: .public), drawableSize=\(NSCoder.string(for: layer.drawableSize), privacy: .public)")
         let result = attachView(
             session,
             Unmanaged.passUnretained(surface).toOpaque(),
