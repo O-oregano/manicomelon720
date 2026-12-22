@@ -214,3 +214,118 @@ text = text.replace(anchor, replacement, 1)
 
 source.write_text(text)
 print("Installed on-device Metal diagnostics: drawable, guest output, render submission, GPU completion.")
+
+
+# Instrument the earlier iOS surface connection stage as well. The first pass
+# only logged PaintAndPresentImpl, so an empty Metal section could not tell
+# whether Xenia ever connected its UIView/CAMetalLayer to the presenter.
+surface_source = Path("xenios/src/xenia/ui/ios/game/metal_presenter_surface_ios.mm")
+surface_text = surface_source.read_text()
+
+if "#include <mutex>" not in surface_text:
+    surface_text = surface_text.replace(
+        '#include "xenia/base/logging.h"',
+        '#include "xenia/base/logging.h"\n\n#include <mutex>',
+        1
+    )
+if "#import <Foundation/Foundation.h>" not in surface_text:
+    surface_text = surface_text.replace(
+        '#import <Metal/Metal.h>',
+        '#import <Foundation/Foundation.h>\n#import <Metal/Metal.h>',
+        1
+    )
+
+surface_helper_anchor = """DECLARE_bool(metal_presenter_use_backing_scale);
+
+namespace xe::ui::metal {"""
+surface_helper = r'''DECLARE_bool(metal_presenter_use_backing_scale);
+
+static void TexelVideoSurfaceDiagnostic(const char* event, NSString* detail) {
+  static std::mutex write_mutex;
+  std::lock_guard<std::mutex> lock(write_mutex);
+  @autoreleasepool {
+    NSArray<NSString*>* paths =
+        NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+    NSString* directory = paths.firstObject;
+    if (!directory) return;
+    NSString* path = [directory stringByAppendingPathComponent:@"XeniOS-video-diagnostics.log"];
+    NSString* line = [NSString stringWithFormat:@"%.3f | %s | %@\n",
+                                                CACurrentMediaTime(), event, detail ?: @""];
+    NSData* data = [line dataUsingEncoding:NSUTF8StringEncoding];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
+      [[NSFileManager defaultManager] createFileAtPath:path contents:nil attributes:nil];
+    }
+    NSFileHandle* file = [NSFileHandle fileHandleForWritingAtPath:path];
+    if (!file) return;
+    @try {
+      [file seekToEndOfFile];
+      [file writeData:data];
+    } @catch (NSException* exception) {
+      NSLog(@"Texel surface diagnostic write failed: %@", exception);
+    } @finally {
+      [file closeFile];
+    }
+  }
+}
+
+namespace xe::ui::metal {'''
+if surface_text.count(surface_helper_anchor) != 1:
+    raise SystemExit("Could not uniquely locate iOS Metal surface helper insertion point")
+surface_text = surface_text.replace(surface_helper_anchor, surface_helper, 1)
+
+connect_anchor = """    bool& is_vsync_implicit_out) {
+  if (new_surface.GetType() != Surface::kTypeIndex_iOSUIView) {
+    return SurfacePaintConnectResult::kFailure;
+  }"""
+connect_replacement = """    bool& is_vsync_implicit_out) {
+  TexelVideoSurfaceDiagnostic(
+      "surface_connect_entered",
+      [NSString stringWithFormat:@"surface_type=%u expected_type=%u size=%ux%u",
+       static_cast<unsigned>(new_surface.GetType()),
+       static_cast<unsigned>(Surface::kTypeIndex_iOSUIView),
+       new_surface_width, new_surface_height]);
+  if (new_surface.GetType() != Surface::kTypeIndex_iOSUIView) {
+    TexelVideoSurfaceDiagnostic("surface_connect_wrong_type", @"Presenter received a non-UIView surface");
+    return SurfacePaintConnectResult::kFailure;
+  }"""
+if surface_text.count(connect_anchor) != 1:
+    raise SystemExit("Could not uniquely locate iOS surface connect entry")
+surface_text = surface_text.replace(connect_anchor, connect_replacement, 1)
+
+layer_anchor = """  if (!layer) {
+    XELOGE("Metal presenter failed to obtain the iOS surface layer");
+    return SurfacePaintConnectResult::kFailure;
+  }
+  UIView* view = surface.view();"""
+layer_replacement = """  if (!layer) {
+    XELOGE("Metal presenter failed to obtain the iOS surface layer");
+    TexelVideoSurfaceDiagnostic("surface_connect_no_layer", @"GetOrCreateMetalLayer returned nil");
+    return SurfacePaintConnectResult::kFailure;
+  }
+  UIView* view = surface.view();
+  TexelVideoSurfaceDiagnostic(
+      "surface_layer_obtained",
+      [NSString stringWithFormat:@"view=%p window=%@ bounds=%@ layer=%p device=%@ drawable=%.0fx%.0f",
+       view, view.window ? @"attached" : @"nil",
+       NSStringFromCGRect(view.bounds), layer, layer.device.name,
+       layer.drawableSize.width, layer.drawableSize.height]);"""
+if surface_text.count(layer_anchor) != 1:
+    raise SystemExit("Could not uniquely locate iOS surface layer acquisition")
+surface_text = surface_text.replace(layer_anchor, layer_replacement, 1)
+
+success_anchor = """  metal_layer_ = layer;
+  // iOS synchronizes drawable presentation; displaySyncEnabled is macOS-only."""
+success_replacement = """  metal_layer_ = layer;
+  TexelVideoSurfaceDiagnostic(
+      "surface_connected",
+      [NSString stringWithFormat:@"view=%p layer=%p device=%@ pixel_format=%lu bounds=%@ drawable=%.0fx%.0f scale=%.2f",
+       view, layer, layer.device.name, (unsigned long)layer.pixelFormat,
+       NSStringFromCGRect(view.bounds), layer.drawableSize.width,
+       layer.drawableSize.height, scale]);
+  // iOS synchronizes drawable presentation; displaySyncEnabled is macOS-only."""
+if surface_text.count(success_anchor) != 1:
+    raise SystemExit("Could not uniquely locate iOS surface connection success")
+surface_text = surface_text.replace(success_anchor, success_replacement, 1)
+
+surface_source.write_text(surface_text)
+print("Installed iOS surface-connection diagnostics before Metal frame presentation.")
