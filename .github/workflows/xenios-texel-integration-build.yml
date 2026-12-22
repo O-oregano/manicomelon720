@@ -40,8 +40,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git clone https://git.intrapixel.com/texel/Texel.git "$RUNNER_TEMP/Texel"
-          git -C "$RUNNER_TEMP/Texel" checkout adb03092da2fec7919fa73d64512d538eb02097a
+          TEXEL_REPO="https://git.intrapixel.com/texel/Texel.git"
+          TEXEL_COMMIT="adb03092da2fec7919fa73d64512d538eb02097a"
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$RUNNER_TEMP/Texel"
+            if git -c http.version=HTTP/1.1 clone --filter=blob:none "$TEXEL_REPO" "$RUNNER_TEMP/Texel"; then
+              if git -C "$RUNNER_TEMP/Texel" checkout "$TEXEL_COMMIT"; then
+                break
+              fi
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "Unable to download pinned Texel source after 5 attempts." >&2
+              exit 1
+            fi
+            sleep "$((attempt * 20))"
+          done
           test -d "$RUNNER_TEMP/Texel/Texel.xcodeproj"
           export TEXEL_ROOT="$RUNNER_TEMP/Texel"
           echo "TEXEL_ROOT=$TEXEL_ROOT" >> "$GITHUB_ENV"
