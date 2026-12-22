@@ -164,6 +164,7 @@ jobs:
           cp integrations/xenios/texel-host-probe/xe_texel_host.h "$FRAMEWORK/Headers/xe_texel_host.h"
           echo "Fresh source-built XeniOS framework ready."
 
+      # Rebuild trigger: include Swift/C-ABI surface diagnostics in the next IPA.
       - name: Install freshly built XeniOS framework and adapter sources
         shell: bash
         run: |
