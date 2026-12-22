@@ -170,7 +170,8 @@ jobs:
           cmake --build build-host --target xenia-shader-cc --parallel 4
           SHADER_CC="$(find build-host -type f -name xenia-shader-cc -perm -u+x -print -quit)"
           test -n "$SHADER_CC"
-          echo "XENIA_SHADER_CC=$GITHUB_WORKSPACE/xenios/$SHADER_CC" >> "$GITHUB_ENV"
+          export XENIA_SHADER_CC="$GITHUB_WORKSPACE/xenios/$SHADER_CC"
+          echo "XENIA_SHADER_CC=$XENIA_SHADER_CC" >> "$GITHUB_ENV"
           cd "$GITHUB_WORKSPACE"
           cp -R integrations/xenios/texel-host-probe xenios/texel-host-probe
           printf '\nadd_subdirectory("${PROJECT_SOURCE_DIR}/texel-host-probe")\n' >> xenios/CMakeLists.txt
