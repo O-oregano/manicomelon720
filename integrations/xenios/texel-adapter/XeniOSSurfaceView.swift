@@ -49,9 +49,22 @@ final class XeniOSSurfaceView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // Reassert only static layer properties. Never change drawableSize:
-        // MetalPresenter configures it to match the active guest render target.
         configureMetalLayer()
+
+        // XeniOS normally sets drawableSize when its native presenter connects.
+        // On some UIKit attachment paths that callback is delayed or skipped;
+        // never leave CAMetalLayer at 0x0 while the view already has real bounds.
+        let layer = metalLayer
+        let scale = window?.screen.scale ?? contentScaleFactor
+        if layer.drawableSize.width <= 0 || layer.drawableSize.height <= 0,
+           bounds.width > 0, bounds.height > 0 {
+            layer.contentsScale = max(scale, 1)
+            layer.drawableSize = CGSize(
+                width: bounds.width * layer.contentsScale,
+                height: bounds.height * layer.contentsScale
+            )
+        }
+
         logSurfaceState(event: "layoutSubviews")
     }
 
