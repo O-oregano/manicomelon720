@@ -329,3 +329,116 @@ surface_text = surface_text.replace(success_anchor, success_replacement, 1)
 
 surface_source.write_text(surface_text)
 print("Installed iOS surface-connection diagnostics before Metal frame presentation.")
+
+
+# Trace the iOS window/display-link path. The Metal presenter emitted no events
+# on device, so establish whether Xenia's native window is opening and asking
+# the presenter to paint at all.
+window_source = Path("xenios/src/xenia/ui/ios/game/window_ios.mm")
+window_text = window_source.read_text()
+if "#include <atomic>" not in window_text:
+    window_text = window_text.replace(
+        '#include <algorithm>',
+        '#include <algorithm>\n#include <atomic>',
+        1
+    )
+window_helper_anchor = '#include "xenia/ui/ios/app/windowed_app_context_ios.h"\n'
+window_helper = r'''
+#include "xenia/ui/ios/app/windowed_app_context_ios.h"
+
+static void TexelIOSWindowDiagnostic(const char* event, NSString* detail) {
+  @autoreleasepool {
+    NSArray<NSString*>* paths =
+        NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+    NSString* directory = paths.firstObject;
+    if (!directory) return;
+    NSString* path = [directory stringByAppendingPathComponent:@"XeniOS-video-diagnostics.log"];
+    NSString* line = [NSString stringWithFormat:@"%.3f | %s | %@\n",
+                                                CACurrentMediaTime(), event, detail ?: @""];
+    NSData* data = [line dataUsingEncoding:NSUTF8StringEncoding];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
+      [[NSFileManager defaultManager] createFileAtPath:path contents:nil attributes:nil];
+    }
+    NSFileHandle* file = [NSFileHandle fileHandleForWritingAtPath:path];
+    if (!file) return;
+    @try {
+      [file seekToEndOfFile];
+      [file writeData:data];
+    } @catch (NSException* exception) {
+      NSLog(@"Texel window diagnostic write failed: %@", exception);
+    } @finally {
+      [file closeFile];
+    }
+  }
+}
+'''
+if window_text.count(window_helper_anchor) != 1:
+    raise SystemExit("Could not locate iOS window diagnostic helper insertion point")
+window_text = window_text.replace(window_helper_anchor, window_helper, 1)
+
+anchor = '''- (void)displayLinkFired:(CADisplayLink*)link {
+  if (_window) {
+    _window->TriggerPaint();
+  }
+}'''
+replacement = '''- (void)displayLinkFired:(CADisplayLink*)link {
+  static std::atomic<uint64_t> ticks{0};
+  const uint64_t tick = ticks.fetch_add(1, std::memory_order_relaxed);
+  if ((tick % 60) == 0) {
+    TexelIOSWindowDiagnostic("ios_display_link_tick",
+        [NSString stringWithFormat:@"tick=%llu window=%p paused=%d",
+         (unsigned long long)tick, _window, link.paused]);
+  }
+  if (_window) {
+    _window->TriggerPaint();
+  }
+}'''
+if window_text.count(anchor) != 1:
+    raise SystemExit("Could not locate iOS display link callback")
+window_text = window_text.replace(anchor, replacement, 1)
+
+anchor = '''  SetupDisplayLink();
+
+  XELOGI("iOSWindow: Opened ({}x{} drawable, view_bounds={}x{} @ {:.0f}x scale)", width, height,'''
+replacement = '''  SetupDisplayLink();
+  TexelIOSWindowDiagnostic("ios_window_opened",
+      [NSString stringWithFormat:@"view=%p controller=%p bounds=%@ drawable=%ux%u scale=%.2f",
+       view_, view_controller_, NSStringFromCGRect(bounds), width, height, scale]);
+
+  XELOGI("iOSWindow: Opened ({}x{} drawable, view_bounds={}x{} @ {:.0f}x scale)", width, height,'''
+if window_text.count(anchor) != 1:
+    raise SystemExit("Could not locate iOS window opened point")
+window_text = window_text.replace(anchor, replacement, 1)
+
+anchor = '''  if (allowed_types & (1 << Surface::kTypeIndex_iOSUIView)) {
+    return std::make_unique<iOSUIViewSurface>(view_);
+  }'''
+replacement = '''  if (allowed_types & (1 << Surface::kTypeIndex_iOSUIView)) {
+    TexelIOSWindowDiagnostic("ios_window_create_surface",
+        [NSString stringWithFormat:@"view=%p bounds=%@", view_, NSStringFromCGRect(view_.bounds)]);
+    return std::make_unique<iOSUIViewSurface>(view_);
+  }'''
+if window_text.count(anchor) != 1:
+    raise SystemExit("Could not locate iOS surface creation point")
+window_text = window_text.replace(anchor, replacement, 1)
+
+anchor = '''void iOSWindow::TriggerPaint() {
+  paint_request_pending_.store(false, std::memory_order_release);
+  OnPaint();
+}'''
+replacement = '''void iOSWindow::TriggerPaint() {
+  static std::atomic<uint64_t> paints{0};
+  const uint64_t paint = paints.fetch_add(1, std::memory_order_relaxed);
+  if ((paint % 60) == 0) {
+    TexelIOSWindowDiagnostic("ios_window_trigger_paint",
+        [NSString stringWithFormat:@"paint=%llu", (unsigned long long)paint]);
+  }
+  paint_request_pending_.store(false, std::memory_order_release);
+  OnPaint();
+}'''
+if window_text.count(anchor) != 1:
+    raise SystemExit("Could not locate iOS TriggerPaint point")
+window_text = window_text.replace(anchor, replacement, 1)
+
+window_source.write_text(window_text)
+print("Installed iOS window, surface creation, and display-link diagnostics.")
