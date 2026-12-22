@@ -6,7 +6,9 @@ source = Path("xenios/src/xenia/ui/metal/metal_presenter.mm")
 text = source.read_text()
 
 if "#include <mutex>" not in text:
-    text = text.replace("#include <atomic>\\n", "#include <atomic>\\n#include <mutex>\\n", 1)
+    newline = chr(10)
+    text = text.replace("#include <atomic>" + newline,
+                        "#include <atomic>" + newline + "#include <mutex>" + newline, 1)
 
 helper_anchor = """#endif
 
