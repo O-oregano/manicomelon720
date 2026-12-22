@@ -35,6 +35,18 @@ struct XeniOSPlayerView: View {
                 .padding(24)
             }
         }
+        .overlay(alignment: .topTrailing) {
+            ShareLink(item: XeniOSVideoDiagnostics.fileURL) {
+                Label("Exportar diagnóstico", systemImage: "square.and.arrow.up")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(.black.opacity(0.72), in: Capsule())
+            }
+            .padding(.top, 12)
+            .padding(.trailing, 14)
+        }
         .background(.black)
     }
 }
@@ -82,6 +94,8 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
 
         func start(surface: XeniOSSurfaceView, viewController: UIViewController) {
             guard !started else { return }
+            XeniOSVideoDiagnostics.beginSession(gameURL: gameURL)
+            XeniOSVideoDiagnostics.append("Swift: player start requested; surface window=\(surface.window == nil ? "nil" : "attached")")
             videoLogger.notice("Player coordinator start requested; surface window=\(surface.window == nil ? "nil" : "attached", privacy: .public)")
             do {
                 let fileManager = FileManager.default
@@ -111,13 +125,17 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
                 core = engine
                 try engine.attach(surface: surface, viewController: viewController)
                 videoLogger.notice("Stage complete: surface attached")
+                XeniOSVideoDiagnostics.append("Swift: surface attached")
                 try engine.initialize()
                 videoLogger.notice("Stage complete: engine initialized")
+                XeniOSVideoDiagnostics.append("Swift: engine initialized")
                 try engine.launch(gameURL: gameURL)
                 videoLogger.notice("Stage complete: game launch accepted")
+                XeniOSVideoDiagnostics.append("Swift: game launch accepted")
                 engine.keepFrameworkLoaded()
                 started = true
             } catch {
+                XeniOSVideoDiagnostics.append("Swift: startup failed: \(error.localizedDescription)")
                 videoLogger.error("Player startup failed: \(error.localizedDescription, privacy: .public)")
                 onFailure(error.localizedDescription)
                 stop()
@@ -125,6 +143,7 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
         }
 
         func stop() {
+            XeniOSVideoDiagnostics.append("Swift: player stop requested")
             guard let core else { return }
             try? core.stop()
             core.destroy()
