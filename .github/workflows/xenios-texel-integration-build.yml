@@ -83,21 +83,69 @@ jobs:
             sed -n "${start},${end}p" "$TEXEL_ROOT/$file"
           done
 
-      - name: Download verified XeniOS framework artifact
-        uses: actions/download-artifact@v4
+      - name: Checkout pinned XeniOS source for fresh engine build
+        uses: actions/checkout@v4
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ github.repository }}
-          run-id: 50904559833
-          name: xenios-texel-framework-ios-arm64
-          path: ${{ runner.temp }}/xenios-artifact
+          repository: xenios-jp/XeniOS
+          ref: ab7a8608fc9953f947c94114650cd7b50df20c10
+          path: xenios
+          fetch-depth: 0
+          submodules: false
 
-      - name: Install XeniOS framework and adapter sources
+      - name: Build XeniOS framework from source with Metal diagnostics
         shell: bash
         run: |
           set -euo pipefail
-          FRAMEWORK="$(find "$RUNNER_TEMP/xenios-artifact" -type d -name XeniOS.framework -print -quit)"
-          test -n "$FRAMEWORK"
+          cd xenios
+          for attempt in 1 2 3 4 5; do
+            if sudo xcodebuild -downloadComponent MetalToolchain; then
+              xcrun --sdk iphoneos metal --version
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then exit 1; fi
+            sleep "$((attempt * 30))"
+          done
+          if [ ! -d .slang ]; then ./xenia-build.py slang; fi
+          modules=()
+          while read -r path; do
+            case "$path" in
+              third_party/DirectXShaderCompiler|third_party/mesa) continue ;;
+            esac
+            modules+=("$path")
+          done < <(git config -f .gitmodules --get-regexp "path$" | awk '{print $2}')
+          if [ "${#modules[@]}" -gt 0 ]; then
+            git submodule update --init --depth=1 -j"$(sysctl -n hw.ncpu)" -- "${modules[@]}"
+            git submodule update --init --recursive --depth=1 -j"$(sysctl -n hw.ncpu)" -- third_party/boost_context/context
+            git submodule update --init --recursive --depth=1 -j"$(sysctl -n hw.ncpu)" -- third_party/wxWidgets
+          fi
+          ./xenia-build.py fetchdata
+          cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DXENIA_ENABLE_LTO=OFF
+          cmake --build build-host --target xenia-shader-cc --parallel 4
+          SHADER_CC="$(find build-host -type f -name xenia-shader-cc -perm -u+x -print -quit)"
+          test -n "$SHADER_CC"
+          echo "XENIA_SHADER_CC=$GITHUB_WORKSPACE/xenios/$SHADER_CC" >> "$GITHUB_ENV"
+          cd "$GITHUB_WORKSPACE"
+          cp -R integrations/xenios/texel-host-probe xenios/texel-host-probe
+          printf '\nadd_subdirectory("${PROJECT_SOURCE_DIR}/texel-host-probe")\n' >> xenios/CMakeLists.txt
+          cmake -S xenios -B xenios/build-ios -G "Ninja Multi-Config" \
+            -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 \
+            -DCMAKE_CONFIGURATION_TYPES=Release -DXENIA_ENABLE_LTO=OFF \
+            -DXENIA_BUILD_IOS_TRACE_APP=OFF \
+            -DXENIA_IOS_COMPATIBILITY_DATA_DIR="$GITHUB_WORKSPACE/xenios/build/data_repos/game-compatibility" \
+            -DXENIA_IOS_HOST_SHADER_COMPILER="$XENIA_SHADER_CC"
+          cmake --build xenios/build-ios --config Release --target xenia-texel-host-smoke --parallel 4
+          FRAMEWORK="xenios/build-ios/bin/iOS/Release/XeniOS.framework"
+          test -s "$FRAMEWORK/XeniOS"
+          mkdir -p "$FRAMEWORK/Headers"
+          cp integrations/xenios/texel-host-probe/xe_texel_host.h "$FRAMEWORK/Headers/xe_texel_host.h"
+          echo "Fresh source-built XeniOS framework ready."
+
+      - name: Install freshly built XeniOS framework and adapter sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          FRAMEWORK="$GITHUB_WORKSPACE/xenios/build-ios/bin/iOS/Release/XeniOS.framework"
           test -s "$FRAMEWORK/XeniOS"
           test -f "$FRAMEWORK/Info.plist"
           test -f "$FRAMEWORK/Headers/xe_texel_host.h"
@@ -107,7 +155,7 @@ jobs:
           cp integrations/xenios/texel-adapter/XeniOSCore.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/XeniOSSurfaceView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/XeniOSPlayerView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
-          echo "Framework and Swift adapter sources staged in Texel."
+          echo "Fresh XeniOS framework and Swift adapter sources staged in Texel."
 
       - name: Apply isolated Xbox 360 ZAR integration to Texel source
         shell: bash
