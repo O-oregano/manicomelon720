@@ -128,7 +128,7 @@ final class XeniOSCore {
     func attach(surface: XeniOSSurfaceView, viewController: UIViewController) throws {
         guard let session, !attached, surface.window != nil else { throw CoreError.invalidState }
         let layer = surface.metalLayer
-        XeniOSVideoDiagnostics.append("Swift: before C ABI attach; view=\(Unmanaged.passUnretained(surface).toOpaque()); window=attached; layer=\(Unmanaged.passUnretained(layer).toOpaque()); device=\(layer.device?.name ?? "nil"); pixelFormat=\(layer.pixelFormat.rawValue); bounds=\(NSStringFromCGRect(surface.bounds)); drawableSize=\(NSStringFromCGSize(layer.drawableSize)); contentsScale=\(surface.contentScaleFactor)")
+        XeniOSVideoDiagnostics.append("Swift: before C ABI attach; view=\(Unmanaged.passUnretained(surface).toOpaque()); window=attached; layer=\(Unmanaged.passUnretained(layer).toOpaque()); device=\(layer.device?.name ?? "nil"); pixelFormat=\(layer.pixelFormat.rawValue); bounds=\(NSCoder.string(for: surface.bounds)); drawableSize=\(NSCoder.string(for: layer.drawableSize)); contentsScale=\(surface.contentScaleFactor)")
         Self.videoLogger.notice("Attaching iOS surface; device=\(layer.device?.name ?? "nil", privacy: .public), pixelFormat=\(layer.pixelFormat.rawValue, privacy: .public), bounds=\(NSCoder.string(for: surface.bounds), privacy: .public), drawableSize=\(NSCoder.string(for: layer.drawableSize), privacy: .public)")
         let result = attachView(
             session,
@@ -138,7 +138,7 @@ final class XeniOSCore {
         XeniOSVideoDiagnostics.append("Swift: C ABI attach returned \(result)")
         guard result == 0 else { throw CoreError.engineFailure("view attachment", result) }
         attached = true
-        XeniOSVideoDiagnostics.append("Swift: C ABI attach succeeded; layer device=\(layer.device?.name ?? "nil"); drawableSize=\(NSStringFromCGSize(layer.drawableSize)); bounds=\(NSStringFromCGRect(surface.bounds))")
+        XeniOSVideoDiagnostics.append("Swift: C ABI attach succeeded; layer device=\(layer.device?.name ?? "nil"); drawableSize=\(NSCoder.string(for: layer.drawableSize)); bounds=\(NSCoder.string(for: surface.bounds))")
         Self.videoLogger.notice("iOS surface attachment succeeded")
     }
 
