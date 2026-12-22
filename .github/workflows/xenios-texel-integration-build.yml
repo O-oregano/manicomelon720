@@ -150,7 +150,7 @@ jobs:
           s = p.read_text()
           old = (
               '    with urllib.request.urlopen(\n'
-              '        f"https://api.github.com/repos/{repo}/releases/tags/{tag}") as r:\n'
+              '            f"https://api.github.com/repos/{repo}/releases/tags/{tag}") as r:\n'
               '        assets = jsonloads(r.read())["assets"]'
           )
           new = (
