@@ -55,6 +55,42 @@ if text.count(helper_anchor) != 1:
     raise SystemExit("Could not uniquely locate Metal presenter diagnostic helper insertion point")
 text = text.replace(helper_anchor, helper, 1)
 
+entry_anchor = """Presenter::PaintResult MetalPresenter::PaintAndPresentImpl(bool execute_ui_drawers) {
+  if (!metal_layer_) {
+    XELOGW("Metal PaintAndPresentImpl called without connected surface");
+    return PaintResult::kNotPresented;
+  }
+
+  if (!command_queue_) {
+    XELOGW("Metal PaintAndPresentImpl called without command queue");
+    return PaintResult::kNotPresented;
+  }
+"""
+entry_replacement = """Presenter::PaintResult MetalPresenter::PaintAndPresentImpl(bool execute_ui_drawers) {
+  static std::atomic<uint64_t> texel_paint_entry{0};
+  const uint64_t texel_entry = texel_paint_entry.fetch_add(1, std::memory_order_relaxed);
+  if (!metal_layer_) {
+    if ((texel_entry % 60) == 0) {
+      TexelVideoDiagnostic("presenter_no_layer", [NSString stringWithFormat:@"entry=%llu", (unsigned long long)texel_entry]);
+    }
+    XELOGW("Metal PaintAndPresentImpl called without connected surface");
+    return PaintResult::kNotPresented;
+  }
+  if (!command_queue_) {
+    if ((texel_entry % 60) == 0) {
+      TexelVideoDiagnostic("presenter_no_command_queue", [NSString stringWithFormat:@"entry=%llu layer=%p", (unsigned long long)texel_entry, metal_layer_]);
+    }
+    XELOGW("Metal PaintAndPresentImpl called without command queue");
+    return PaintResult::kNotPresented;
+  }
+  if ((texel_entry % 60) == 0) {
+    TexelVideoDiagnostic("presenter_entered", [NSString stringWithFormat:@"entry=%llu layer=%p drawable=%.0fx%.0f pixel_format=%lu", (unsigned long long)texel_entry, metal_layer_, metal_layer_.drawableSize.width, metal_layer_.drawableSize.height, (unsigned long)metal_layer_.pixelFormat]);
+  }
+"""
+if text.count(entry_anchor) != 1:
+    raise SystemExit("Could not uniquely locate Metal presenter entry point")
+text = text.replace(entry_anchor, entry_replacement, 1)
+
 anchor = """  id<CAMetalDrawable> drawable = [metal_layer_ nextDrawable];
   if (!drawable) {
     XELOGW("Metal PaintAndPresentImpl failed to get drawable");
