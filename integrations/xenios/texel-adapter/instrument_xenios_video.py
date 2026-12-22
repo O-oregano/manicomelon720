@@ -371,6 +371,11 @@ static void TexelIOSWindowDiagnostic(const char* event, NSString* detail) {
     }
   }
 }
+
+extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail) {
+  NSString* message = detail ? [NSString stringWithUTF8String:detail] : @"";
+  TexelIOSWindowDiagnostic(event, message);
+}
 '''
 if window_text.count(window_helper_anchor) != 1:
     raise SystemExit("Could not locate iOS window diagnostic helper insertion point")
@@ -461,3 +466,109 @@ window_text = window_text.replace(anchor, replacement, 1)
 
 window_source.write_text(window_text)
 print("Installed iOS window, surface creation, and display-link diagnostics.")
+
+
+# Instrument generic Window lifecycle ownership of presenter_surface_.
+window_core = Path("xenios/src/xenia/ui/window.cc")
+core_text = window_core.read_text()
+decl_anchor = '#include "xenia/ui/presenter.h"'
+if core_text.count(decl_anchor) != 1:
+    raise SystemExit("Could not locate Window presenter include for diagnostics")
+core_text = core_text.replace(
+    decl_anchor,
+    decl_anchor + '\n\nextern "C" void TexelIOSWindowDiagnosticCString(const char*, const char*);',
+    1
+)
+anchor = '''void Window::SetPresenter(Presenter* presenter) {
+  if (presenter_ == presenter) {
+    return;
+  }'''
+replacement = '''void Window::SetPresenter(Presenter* presenter) {
+  TexelIOSWindowDiagnosticCString("window_set_presenter_entered",
+      presenter ? "new presenter is non-null" : "new presenter is null");
+  if (presenter_ == presenter) {
+    TexelIOSWindowDiagnosticCString("window_set_presenter_unchanged", "presenter pointer unchanged");
+    return;
+  }'''
+if core_text.count(anchor) != 1: raise SystemExit("Could not locate Window::SetPresenter")
+core_text = core_text.replace(anchor, replacement, 1)
+anchor = '''  presenter_ = presenter;
+  if (presenter_) {
+    presenter_surface_ = CreateSurface(presenter_->GetSupportedSurfaceTypes());
+    presenter_->SetWindowSurfaceFromUIThread(this, presenter_surface_.get());
+  }
+}'''
+replacement = '''  presenter_ = presenter;
+  if (presenter_) {
+    presenter_surface_ = CreateSurface(presenter_->GetSupportedSurfaceTypes());
+    TexelIOSWindowDiagnosticCString(
+        presenter_surface_ ? "window_set_presenter_surface_created"
+                           : "window_set_presenter_surface_failed",
+        "SetPresenter CreateSurface result");
+    presenter_->SetWindowSurfaceFromUIThread(this, presenter_surface_.get());
+  }
+}'''
+if core_text.count(anchor) != 1: raise SystemExit("Could not locate SetPresenter surface creation")
+core_text = core_text.replace(anchor, replacement, 1)
+anchor = '''void Window::OnSurfaceChanged(bool new_surface_potentially_exists) {
+  if (!presenter_) {
+    return;
+  }'''
+replacement = '''void Window::OnSurfaceChanged(bool new_surface_potentially_exists) {
+  TexelIOSWindowDiagnosticCString("window_surface_changed_entered",
+      new_surface_potentially_exists ? "surface may exist" : "surface unavailable");
+  if (!presenter_) {
+    TexelIOSWindowDiagnosticCString("window_surface_changed_no_presenter", "presenter_ is null");
+    return;
+  }'''
+if core_text.count(anchor) != 1: raise SystemExit("Could not locate Window::OnSurfaceChanged")
+core_text = core_text.replace(anchor, replacement, 1)
+anchor = '''  presenter_surface_ = CreateSurface(presenter_->GetSupportedSurfaceTypes());
+  if (presenter_surface_) {
+    presenter_->SetWindowSurfaceFromUIThread(this, presenter_surface_.get());
+  }
+}'''
+replacement = '''  presenter_surface_ = CreateSurface(presenter_->GetSupportedSurfaceTypes());
+  TexelIOSWindowDiagnosticCString(
+      presenter_surface_ ? "window_surface_changed_surface_created"
+                         : "window_surface_changed_surface_failed",
+      "OnSurfaceChanged CreateSurface result");
+  if (presenter_surface_) {
+    presenter_->SetWindowSurfaceFromUIThread(this, presenter_surface_.get());
+    TexelIOSWindowDiagnosticCString("window_surface_changed_presenter_connected",
+        "SetWindowSurfaceFromUIThread called with surface");
+  }
+}'''
+if core_text.count(anchor) != 1: raise SystemExit("Could not locate OnSurfaceChanged surface creation")
+core_text = core_text.replace(anchor, replacement, 1)
+anchor = '''void Window::OnPaint(bool force_paint) {
+  if (is_painting_) {
+    return;
+  }
+  is_painting_ = true;
+  if (presenter_surface_) {
+    presenter_->PaintFromUIThread(force_paint);
+  }
+  is_painting_ = false;
+}'''
+replacement = '''void Window::OnPaint(bool force_paint) {
+  static uint64_t texel_window_paint_count = 0;
+  const uint64_t texel_window_paint = texel_window_paint_count++;
+  if (is_painting_) {
+    return;
+  }
+  is_painting_ = true;
+  if (presenter_surface_) {
+    if ((texel_window_paint % 60) == 0) {
+      TexelIOSWindowDiagnosticCString("window_paint_with_surface", "presenter_surface_ is non-null");
+    }
+    presenter_->PaintFromUIThread(force_paint);
+  } else if ((texel_window_paint % 60) == 0) {
+    TexelIOSWindowDiagnosticCString("window_paint_without_surface", "presenter_surface_ is null");
+  }
+  is_painting_ = false;
+}'''
+if core_text.count(anchor) != 1: raise SystemExit("Could not locate Window::OnPaint")
+core_text = core_text.replace(anchor, replacement, 1)
+window_core.write_text(core_text)
+print("Installed generic Window presenter/surface lifecycle diagnostics.")
