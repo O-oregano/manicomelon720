@@ -116,6 +116,8 @@ jobs:
 
       - name: Build XeniOS framework from source with Metal diagnostics
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           cd xenios
@@ -140,6 +142,38 @@ jobs:
             git submodule update --init --recursive --depth=1 -j"$(sysctl -n hw.ncpu)" -- third_party/boost_context/context
             git submodule update --init --recursive --depth=1 -j"$(sysctl -n hw.ncpu)" -- third_party/wxWidgets
           fi
+          # Authenticate GitHub release-asset API requests to avoid anonymous API rate limits.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("xenia-build.py")
+          s = p.read_text()
+          old = '''    with urllib.request.urlopen(
+            f"https://api.github.com/repos/{repo}/releases/tags/{tag}") as r:
+        assets = jsonloads(r.read())["assets"]'''
+          new = '''    token = os.getenv("GITHUB_TOKEN")
+    headers = {"Accept": "application/vnd.github+json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    metadata_request = urllib.request.Request(
+        f"https://api.github.com/repos/{repo}/releases/tags/{tag}",
+        headers=headers)
+    with urllib.request.urlopen(metadata_request) as r:
+        assets = jsonloads(r.read())["assets"]'''
+          if s.count(old) != 1:
+              raise SystemExit("Could not locate GitHub release metadata request in xenia-build.py")
+          s = s.replace(old, new, 1)
+          old = '''    request = urllib.request.Request(
+        asset["url"], headers={"Accept": "application/octet-stream"})'''
+          new = '''    asset_headers = {"Accept": "application/octet-stream"}
+    if token:
+        asset_headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(asset["url"], headers=asset_headers)'''
+          if s.count(old) != 1:
+              raise SystemExit("Could not locate GitHub release asset request in xenia-build.py")
+          s = s.replace(old, new, 1)
+          p.write_text(s)
+          print("Patched XeniOS release-asset downloads to use the workflow token.")
+          PY
           ./xenia-build.py fetchdata
           cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DXENIA_ENABLE_LTO=OFF
           cmake --build build-host --target xenia-shader-cc --parallel 4
