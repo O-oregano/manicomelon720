@@ -128,17 +128,17 @@ final class XeniOSCore {
     func attach(surface: XeniOSSurfaceView, viewController: UIViewController) throws {
         guard let session, !attached, surface.window != nil else { throw CoreError.invalidState }
         let layer = surface.metalLayer
-        XeniOSVideoDiagnostics.append("Swift: before C ABI attach; view=\\(Unmanaged.passUnretained(surface).toOpaque()); window=attached; layer=\\(Unmanaged.passUnretained(layer).toOpaque()); device=\\(layer.device?.name ?? \"nil\"); pixelFormat=\\(layer.pixelFormat.rawValue); bounds=\\(NSStringFromCGRect(surface.bounds)); drawableSize=\\(NSStringFromCGSize(layer.drawableSize)); contentsScale=\\(surface.contentScaleFactor)")
+        XeniOSVideoDiagnostics.append("Swift: before C ABI attach; view=\(Unmanaged.passUnretained(surface).toOpaque()); window=attached; layer=\(Unmanaged.passUnretained(layer).toOpaque()); device=\(layer.device?.name ?? \"nil\"); pixelFormat=\(layer.pixelFormat.rawValue); bounds=\(NSStringFromCGRect(surface.bounds)); drawableSize=\(NSStringFromCGSize(layer.drawableSize)); contentsScale=\(surface.contentScaleFactor)")
         Self.videoLogger.notice("Attaching iOS surface; device=\(layer.device?.name ?? "nil", privacy: .public), pixelFormat=\(layer.pixelFormat.rawValue, privacy: .public), bounds=\(NSCoder.string(for: surface.bounds), privacy: .public), drawableSize=\(NSCoder.string(for: layer.drawableSize), privacy: .public)")
         let result = attachView(
             session,
             Unmanaged.passUnretained(surface).toOpaque(),
             Unmanaged.passUnretained(viewController).toOpaque()
         )
-        XeniOSVideoDiagnostics.append("Swift: C ABI attach returned \\(result)")
+        XeniOSVideoDiagnostics.append("Swift: C ABI attach returned \(result)")
         guard result == 0 else { throw CoreError.engineFailure("view attachment", result) }
         attached = true
-        XeniOSVideoDiagnostics.append("Swift: C ABI attach succeeded; layer device=\\(layer.device?.name ?? \"nil\"); drawableSize=\\(NSStringFromCGSize(layer.drawableSize)); bounds=\\(NSStringFromCGRect(surface.bounds))")
+        XeniOSVideoDiagnostics.append("Swift: C ABI attach succeeded; layer device=\(layer.device?.name ?? \"nil\"); drawableSize=\(NSStringFromCGSize(layer.drawableSize)); bounds=\(NSStringFromCGRect(surface.bounds))")
         Self.videoLogger.notice("iOS surface attachment succeeded")
     }
 
@@ -147,7 +147,7 @@ final class XeniOSCore {
         guard let session, attached, !initialized else { throw CoreError.invalidState }
         Self.videoLogger.notice("Initializing XeniOS; interpreter=\(useInterpreter, privacy: .public)")
         let result = initializeSession(session, useInterpreter ? 1 : 0)
-        XeniOSVideoDiagnostics.append("Swift: C ABI initialize returned \\(result)")
+        XeniOSVideoDiagnostics.append("Swift: C ABI initialize returned \(result)")
         guard result == 0 else { throw CoreError.engineFailure("engine initialization", result) }
         initialized = true
         Self.videoLogger.notice("XeniOS initialization succeeded")
@@ -157,7 +157,7 @@ final class XeniOSCore {
         guard let session, initialized else { throw CoreError.invalidState }
         Self.videoLogger.notice("Launching Xbox 360 title; extension=\(gameURL.pathExtension, privacy: .public)")
         let result = gameURL.path.withCString { launchPath(session, $0) }
-        XeniOSVideoDiagnostics.append("Swift: C ABI launch returned \\(result)")
+        XeniOSVideoDiagnostics.append("Swift: C ABI launch returned \(result)")
         guard result == 0 else { throw CoreError.engineFailure("game launch", result) }
         Self.videoLogger.notice("Game launch request accepted")
     }
