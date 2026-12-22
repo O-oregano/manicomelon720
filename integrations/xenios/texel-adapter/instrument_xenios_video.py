@@ -5,6 +5,9 @@ from pathlib import Path
 source = Path("xenios/src/xenia/ui/metal/metal_presenter.mm")
 text = source.read_text()
 
+if "#include <mutex>" not in text:
+    text = text.replace("#include <atomic>\\n", "#include <atomic>\\n#include <mutex>\\n", 1)
+
 helper_anchor = """#endif
 
 DEFINE_bool(metal_presenter_force_10bpc"""
