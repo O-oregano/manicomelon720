@@ -62,8 +62,8 @@ final class XeniOSSurfaceView: UIView {
         let state = [
             "device=\(deviceName)",
             "pixelFormat=\(layer.pixelFormat.rawValue)",
-            "bounds=\(NSStringFromCGRect(bounds))",
-            "drawableSize=\(NSStringFromCGSize(layer.drawableSize))",
+            "bounds=\(NSCoder.string(for: bounds))",
+            "drawableSize=\(NSCoder.string(for: layer.drawableSize))",
             "scale=\(contentScaleFactor)",
             "window=\(window == nil ? "nil" : "attached")",
             "hidden=\(isHidden)",
