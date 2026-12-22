@@ -1,6 +1,7 @@
 name: XeniOS Texel integration build
 # Diagnostic pass: print pinned Texel switch contexts before applying the Xbox 360 patch.
 # Rebuild trigger: XeniOS shader compiler path export fix.
+# Run 40: clean push-triggered retry after inspecting run 39.
 
 on:
   workflow_dispatch:
