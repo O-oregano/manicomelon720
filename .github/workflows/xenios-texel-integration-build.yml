@@ -92,6 +92,53 @@ jobs:
           fetch-depth: 0
           submodules: false
 
+      - name: Instrument XeniOS Metal frame pipeline
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("xenios/src/xenia/ui/metal/metal_presenter.mm")
+          s = p.read_text()
+          anchor = """  id<MTLTexture> drawable_texture = drawable.texture;
+  if (!drawable_texture) {
+    XELOGW("Metal PaintAndPresentImpl failed to get drawable texture");
+    return PaintResult::kNotPresented;
+  }
+"""
+          replacement = anchor + """  static std::atomic<uint64_t> texel_presenter_frames{0};
+  const uint64_t texel_frame = texel_presenter_frames.fetch_add(1, std::memory_order_relaxed);
+  if ((texel_frame % 120) == 0) {
+    XELOGI("TEXEL_METAL_DIAG drawable acquired frame={} size={}x{} format={} layer={}x{}",
+           texel_frame, uint32_t(drawable_texture.width), uint32_t(drawable_texture.height),
+           uint32_t(drawable_texture.pixelFormat), uint32_t(metal_layer_.drawableSize.width),
+           uint32_t(metal_layer_.drawableSize.height));
+  }
+"""
+          if s.count(anchor) != 1:
+              raise SystemExit("Could not uniquely locate drawable acquisition in MetalPresenter")
+          s = s.replace(anchor, replacement, 1)
+          anchor2 = """    if (guest_output_mailbox_index != UINT32_MAX) {
+      uint64_t await_submission = guest_output_submissions_[guest_output_mailbox_index];
+"""
+          replacement2 = """    if (guest_output_mailbox_index != UINT32_MAX) {
+      if ((texel_frame % 120) == 0) {
+        id<MTLTexture> diag_texture = guest_output_textures_[guest_output_mailbox_index];
+        XELOGI("TEXEL_METAL_DIAG guest mailbox={} texture={}x{} format={} submission={}",
+               guest_output_mailbox_index, diag_texture ? uint32_t(diag_texture.width) : 0,
+               diag_texture ? uint32_t(diag_texture.height) : 0,
+               diag_texture ? uint32_t(diag_texture.pixelFormat) : 0,
+               guest_output_submissions_[guest_output_mailbox_index]);
+      }
+      uint64_t await_submission = guest_output_submissions_[guest_output_mailbox_index];
+"""
+          if s.count(anchor2) != 1:
+              raise SystemExit("Could not uniquely locate guest output mailbox consumption")
+          s = s.replace(anchor2, replacement2, 1)
+          p.write_text(s)
+          print("Instrumented drawable acquisition and guest-output mailbox consumption.")
+          PY
+
       - name: Build XeniOS framework from source with Metal diagnostics
         shell: bash
         run: |
