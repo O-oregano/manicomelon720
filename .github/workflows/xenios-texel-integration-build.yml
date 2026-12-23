@@ -213,7 +213,7 @@ jobs:
               if token:
                   headers["Authorization"] = f"Bearer {token}"
 
-              title_pattern = re.compile(r"^\\s*([0-9A-Fa-f]{8})\\s*[-–—]?\\s*(.*)\\s*$")
+              title_pattern = re.compile(r"^\s*([0-9A-Fa-f]{8})\s*[-–—]?\s*(.*)\s*$")
               state_map = {
                   "state-nothing": "Unplayable",
                   "state-crash": "Unplayable",
