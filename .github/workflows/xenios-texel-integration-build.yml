@@ -183,6 +183,115 @@ jobs:
           p.write_text(s)
           print("Patched XeniOS release-asset downloads to use the workflow token.")
           PY
+          # The upstream XeniOS commit still points at a deleted GitHub release asset.
+          # Generate the same compatibility_data.json schema directly from the
+          # current public compatibility issues API instead of downloading that asset.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("xenia-build.py")
+          source = p.read_text()
+          start = '    compat_repo = "xenia-canary/game-compatibility"'
+          end = "\\n\\ndef get_cc"
+          if source.count(start) != 1:
+              raise SystemExit("Could not locate the compatibility-data download block")
+          begin = source.index(start)
+          finish = source.index(end, begin)
+          replacement = r'''    # Build compatibility_data.json from the current upstream issues API.
+              # The old release/tag asset is no longer published (HTTP 404).
+              import re
+              from urllib.parse import urlencode
+              from urllib.request import Request, urlopen
+              from urllib.error import HTTPError, URLError
+
+              api_url = "https://api.github.com/repos/xenia-canary/game-compatibility/issues"
+              headers = {
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "User-Agent": "XeniOS-iOS-build",
+              }
+              token = os.getenv("GITHUB_TOKEN")
+              if token:
+                  headers["Authorization"] = f"Bearer {token}"
+
+              title_pattern = re.compile(r"^\\s*([0-9A-Fa-f]{8})\\s*[-–—]?\\s*(.*)\\s*$")
+              state_map = {
+                  "state-nothing": "Unplayable",
+                  "state-crash": "Unplayable",
+                  "state-crash-guest": "Unplayable",
+                  "state-crash-host": "Unplayable",
+                  "state-crash-xna-WONTFIX": "Unplayable",
+                  "state-intro": "Loads",
+                  "state-hang": "Loads",
+                  "state-load": "Loads",
+                  "state-title": "Loads",
+                  "state-menus": "Loads",
+                  "state-gameplay": "Gameplay",
+                  "state-playable": "Playable",
+              }
+              priority = {"Unplayable": 0, "Loads": 1, "Gameplay": 2, "Playable": 3}
+              ignored = {"issue-cluttered", "issue-duplicate", "issue-invalid", "issue-superseded"}
+              issues = []
+              page = 1
+              while True:
+                  query = urlencode({"state": "open", "per_page": 100, "page": page})
+                  request = Request(f"{api_url}?{query}", headers=headers)
+                  try:
+                      with urlopen(request, timeout=30) as response:
+                          batch = jsonloads(response.read())
+                  except (HTTPError, URLError) as error:
+                      raise SystemExit(f"Compatibility issues API request failed on page {page}: {error}")
+                  if not isinstance(batch, list):
+                      raise SystemExit("Compatibility issues API returned an unexpected response")
+                  if not batch:
+                      break
+                  issues.extend(batch)
+                  if len(batch) < 100:
+                      break
+                  page += 1
+
+              entries = []
+              seen_urls = set()
+              for issue in issues:
+                  if "pull_request" in issue:
+                      continue
+                  match = title_pattern.match(issue.get("title", ""))
+                  if not match:
+                      continue
+                  labels = [label.get("name", "") for label in issue.get("labels", [])]
+                  if any(label in ignored for label in labels):
+                      continue
+                  state_labels = [label for label in labels if label.startswith("state-")]
+                  other_labels = [label for label in labels if not label.startswith("state-")]
+                  states = [state_map[label] for label in state_labels if label in state_map]
+                  state = min(states, key=lambda value: priority[value]) if states else "Unknown"
+                  url = issue.get("html_url", "")
+                  if not url or url in seen_urls:
+                      continue
+                  seen_urls.add(url)
+                  entries.append({
+                      "issue": issue.get("number"),
+                      "id": match.group(1).upper(),
+                      "title": match.group(2).strip(),
+                      "updated": issue.get("updated_at", ""),
+                      "state": state,
+                      "labels": {"state": state_labels, "others": other_labels},
+                      "url": url,
+                  })
+
+              if not entries:
+                  raise SystemExit("Compatibility issues API returned no usable game entries")
+              entries.sort(key=lambda item: item["issue"], reverse=True)
+              compat_dir = os.path.join(data_dir, "game-compatibility")
+              os.makedirs(compat_dir, exist_ok=True)
+              compat_path = os.path.join(compat_dir, "compatibility_data.json")
+              with open(compat_path, "w", encoding="utf-8") as output:
+                  json.dump(entries, output, indent=2)
+              print(f"  - generated compatibility_data.json from {len(entries)} open game issues")
+          '''
+          source = source[:begin] + replacement + source[finish:]
+          p.write_text(source)
+          print("Replaced obsolete compatibility release download with live GitHub issues API generation.")
+          PY
           ./xenia-build.py fetchdata
           cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DXENIA_ENABLE_LTO=OFF
           cmake --build build-host --target xenia-shader-cc --parallel 4
