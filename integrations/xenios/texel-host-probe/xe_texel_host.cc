@@ -148,6 +148,27 @@ extern "C" xe_texel_result xe_texel_session_initialize(
       return XE_TEXEL_SUBSYSTEM_INIT_FAILED;
     }
 
+    // Emulator::SetupSubsystems creates the graphics presenter, but unlike
+    // XeniOS' native iOS launcher this standalone host bridge must explicitly
+    // attach it to the already-open display window. Without this, Window's
+    // presenter_ stays null and every display-link paint is discarded.
+    auto* graphics_system = session->emulator->graphics_system();
+    auto* presenter = graphics_system ? graphics_system->presenter() : nullptr;
+    if (!presenter) {
+      session->emulator->Shutdown();
+      return XE_TEXEL_SUBSYSTEM_INIT_FAILED;
+    }
+    const bool presenter_attached =
+        session->ios_context.CallInUIThreadSynchronous([session, presenter]() {
+          if (session->display_window) {
+            session->display_window->SetPresenter(presenter);
+          }
+        });
+    if (!presenter_attached) {
+      session->emulator->Shutdown();
+      return XE_TEXEL_SUBSYSTEM_INIT_FAILED;
+    }
+
     session->initialized = true;
     return XE_TEXEL_OK;
   } catch (const std::bad_alloc&) {
