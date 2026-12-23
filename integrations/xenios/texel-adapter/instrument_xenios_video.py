@@ -757,10 +757,14 @@ replacement = """  sdl_gamepad_initialized_ = true;
   TexelIOSWindowDiagnosticCString("bluetooth_sdl_gamepad_init_ok", "SDL_INIT_GAMEPAD initialized");
 
   LoadGameControllerDB();
-  const int initial_joysticks = SDL_GetJoysticks(nullptr, 0);
-  const int initial_gamepads = SDL_GetGamepads(nullptr, 0);
-  std::string initial_devices = "joysticks=" + std::to_string(initial_joysticks) +
-      " gamepads=" + std::to_string(initial_gamepads);
+  int initial_joystick_count = 0;
+  SDL_JoystickID* initial_joysticks = SDL_GetJoysticks(&initial_joystick_count);
+  SDL_free(initial_joysticks);
+  int initial_gamepad_count = 0;
+  SDL_JoystickID* initial_gamepads = SDL_GetGamepads(&initial_gamepad_count);
+  SDL_free(initial_gamepads);
+  std::string initial_devices = "joysticks=" + std::to_string(initial_joystick_count) +
+      " gamepads=" + std::to_string(initial_gamepad_count);
   TexelIOSWindowDiagnosticCString("bluetooth_sdl_initial_enumeration", initial_devices.c_str());"""
 if sdl_text.count(anchor) != 1:
     raise SystemExit("Could not uniquely locate SDL gamepad initialization")
