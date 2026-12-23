@@ -191,7 +191,7 @@ jobs:
           p = Path("xenia-build.py")
           source = p.read_text()
           start = '    compat_repo = "xenia-canary/game-compatibility"'
-          end = "\\n\\ndef get_cc"
+          end = "\n\ndef get_cc"
           if source.count(start) != 1:
               raise SystemExit("Could not locate the compatibility-data download block")
           begin = source.index(start)
