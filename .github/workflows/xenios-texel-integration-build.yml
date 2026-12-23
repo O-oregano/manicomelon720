@@ -15,6 +15,7 @@ on:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
       - "integrations/xenios/texel-adapter/*.py"
+      - "integrations/xenios/texel-host-probe/**"
       - "docs/XENIOS-TEXEL-RUNTIME-INTEGRATION.md"
 
 permissions:
