@@ -706,16 +706,16 @@ sdl_text = sdl_source.read_text()
 if "#include <atomic>" not in sdl_text:
     sdl_text = sdl_text.replace(
         "#include <algorithm>",
-        "#include <algorithm>\\n#include <atomic>",
+        "#include <algorithm>\n#include <atomic>",
         1
     )
-sdl_decl = 'extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);\\n'
+sdl_decl = 'extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);\n'
 if sdl_decl not in sdl_text:
-    include_anchor = '#include "xenia/ui/window.h"\\n'
+    include_anchor = '#include "xenia/ui/window.h"\n'
     if sdl_text.count(include_anchor) != 1:
         raise SystemExit("Could not locate SDL input diagnostic declaration point")
     sdl_text = sdl_text.replace(
-        include_anchor, include_anchor + "\\n" + sdl_decl, 1
+        include_anchor, include_anchor + "\n" + sdl_decl, 1
     )
 
 # Record SDL startup stages so a missing controller event can be distinguished
