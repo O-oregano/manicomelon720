@@ -696,3 +696,209 @@ touch_driver_text = touch_driver_text.replace(driver_anchor, driver_replacement,
 touch_driver_source.write_text(touch_driver_text)
 print("Installed XInput HID polling diagnostics.")
 
+
+
+# Trace external Bluetooth controllers through SDL3 and into the XInput state
+# consumed by Xbox 360 titles. XeniOS already uses SDL3/GameController on iOS;
+# this instruments that existing path rather than adding a second controller API.
+sdl_source = Path("xenios/src/xenia/hid/sdl/sdl_input_driver.cc")
+sdl_text = sdl_source.read_text()
+if "#include <atomic>" not in sdl_text:
+    sdl_text = sdl_text.replace(
+        "#include <algorithm>",
+        "#include <algorithm>\\n#include <atomic>",
+        1
+    )
+sdl_decl = 'extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);\\n'
+if sdl_decl not in sdl_text:
+    include_anchor = '#include "xenia/ui/window.h"\\n'
+    if sdl_text.count(include_anchor) != 1:
+        raise SystemExit("Could not locate SDL input diagnostic declaration point")
+    sdl_text = sdl_text.replace(
+        include_anchor, include_anchor + "\\n" + sdl_decl, 1
+    )
+
+# Record SDL startup stages so a missing controller event can be distinguished
+# from SDL/GameController initialization failing before enumeration begins.
+anchor = """  if (!xe::helper::sdl::SDLHelper::Prepare()) {
+    init_result.set_value(X_STATUS_UNSUCCESSFUL);
+    return;
+  }"""
+replacement = """  if (!xe::helper::sdl::SDLHelper::Prepare()) {
+    TexelIOSWindowDiagnosticCString("bluetooth_sdl_prepare_failed", SDL_GetError());
+    init_result.set_value(X_STATUS_UNSUCCESSFUL);
+    return;
+  }
+  TexelIOSWindowDiagnosticCString("bluetooth_sdl_prepare_ok", "SDLHelper::Prepare succeeded");"""
+if sdl_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDL Prepare stage")
+sdl_text = sdl_text.replace(anchor, replacement, 1)
+
+anchor = """  if (!SDL_InitSubSystem(SDL_INIT_EVENTS)) {
+    init_result.set_value(X_STATUS_UNSUCCESSFUL);
+    return;
+  }
+  sdl_events_initialized_ = true;"""
+replacement = """  if (!SDL_InitSubSystem(SDL_INIT_EVENTS)) {
+    TexelIOSWindowDiagnosticCString("bluetooth_sdl_events_init_failed", SDL_GetError());
+    init_result.set_value(X_STATUS_UNSUCCESSFUL);
+    return;
+  }
+  sdl_events_initialized_ = true;
+  TexelIOSWindowDiagnosticCString("bluetooth_sdl_events_init_ok", "SDL_INIT_EVENTS initialized");"""
+if sdl_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDL events initialization")
+sdl_text = sdl_text.replace(anchor, replacement, 1)
+
+anchor = """  sdl_gamepad_initialized_ = true;
+
+  LoadGameControllerDB();"""
+replacement = """  sdl_gamepad_initialized_ = true;
+  TexelIOSWindowDiagnosticCString("bluetooth_sdl_gamepad_init_ok", "SDL_INIT_GAMEPAD initialized");
+
+  LoadGameControllerDB();
+  const int initial_joysticks = SDL_GetJoysticks(nullptr, 0);
+  const int initial_gamepads = SDL_GetGamepads(nullptr, 0);
+  std::string initial_devices = "joysticks=" + std::to_string(initial_joysticks) +
+      " gamepads=" + std::to_string(initial_gamepads);
+  TexelIOSWindowDiagnosticCString("bluetooth_sdl_initial_enumeration", initial_devices.c_str());"""
+if sdl_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDL gamepad initialization")
+sdl_text = sdl_text.replace(anchor, replacement, 1)
+
+# Capture the first XInput state returned to the guest, including neutral state.
+anchor = """  std::memcpy(out_state, &controller->state, sizeof(*out_state));
+  return X_ERROR_SUCCESS;
+}"""
+replacement = """  std::memcpy(out_state, &controller->state, sizeof(*out_state));
+  static std::atomic<uint64_t> texel_sdl_state_poll{0};
+  const uint64_t poll = texel_sdl_state_poll.fetch_add(1, std::memory_order_relaxed);
+  if ((poll % 120) == 0 || out_state->gamepad.buttons ||
+      out_state->gamepad.left_trigger || out_state->gamepad.right_trigger ||
+      out_state->gamepad.thumb_lx || out_state->gamepad.thumb_ly ||
+      out_state->gamepad.thumb_rx || out_state->gamepad.thumb_ry) {
+    std::string detail = "slot=" + std::to_string(user_index) +
+        " packet=" + std::to_string(out_state->packet_number) +
+        " buttons=" + std::to_string(out_state->gamepad.buttons) +
+        " lt=" + std::to_string(out_state->gamepad.left_trigger) +
+        " rt=" + std::to_string(out_state->gamepad.right_trigger) +
+        " lx=" + std::to_string(out_state->gamepad.thumb_lx) +
+        " ly=" + std::to_string(out_state->gamepad.thumb_ly) +
+        " rx=" + std::to_string(out_state->gamepad.thumb_rx) +
+        " ry=" + std::to_string(out_state->gamepad.thumb_ry);
+    TexelIOSWindowDiagnosticCString("bluetooth_xinput_state", detail.c_str());
+  }
+  return X_ERROR_SUCCESS;
+}"""
+if sdl_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDL XInput state return")
+sdl_text = sdl_text.replace(anchor, replacement, 1)
+
+# SDL joystick discovery includes devices that have no usable gamepad mapping.
+anchor = """      const bool is_controller = SDL_IsGamepad(id);
+      XELOGI("""
+replacement = """      const bool is_controller = SDL_IsGamepad(id);
+      std::string device_detail = std::string("name=") + (name ? name : "?") +
+          " instance=" + std::to_string(id) +
+          " vendor=" + std::to_string(SDL_GetJoystickVendorForID(id)) +
+          " product=" + std::to_string(SDL_GetJoystickProductForID(id)) +
+          " mapped=" + std::to_string(is_controller) +
+          " guid=" + guid_str;
+      TexelIOSWindowDiagnosticCString("bluetooth_joystick_added", device_detail.c_str());
+      XELOGI("""
+if sdl_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDL joystick-added event")
+sdl_text = sdl_text.replace(anchor, replacement, 1)
+
+anchor = """  const int xinput_slot = GetXInputSlot(controller);
+  XELOGI("""
+replacement = """  const int xinput_slot = GetXInputSlot(controller);
+  std::string device_detail = std::string("name=") + (controller_name ? controller_name : "?") +
+      " instance=" + std::to_string(SDL_GetJoystickID(SDL_GetGamepadJoystick(controller))) +
+      " vendor=" + std::to_string(SDL_GetGamepadVendor(controller)) +
+      " product=" + std::to_string(SDL_GetGamepadProduct(controller)) +
+      " joystick_type=" + std::to_string(static_cast<int>(joy_type)) +
+      " gamepad_type=" + std::to_string(static_cast<int>(SDL_GetGamepadType(controller))) +
+      " xinput_slot=" + std::to_string(xinput_slot) +
+      " guid=" + guid_str;
+  TexelIOSWindowDiagnosticCString("bluetooth_gamepad_opened", device_detail.c_str());
+  XELOGI("""
+if sdl_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDL gamepad open point")
+sdl_text = sdl_text.replace(anchor, replacement, 1)
+
+anchor = """    state.state_changed = true;
+    UpdateXCapabilities(state);
+
+    XELOGI("""
+replacement = """    state.state_changed = true;
+    UpdateXCapabilities(state);
+    std::string assigned_detail = "driver_slot=" + std::to_string(user_id) +
+        " subtype=" + std::to_string(state.caps.sub_type) +
+        " buttons_cap=" + std::to_string(state.caps.gamepad.buttons) +
+        " trigger_caps=" + std::to_string(state.caps.gamepad.left_trigger) +
+        "," + std::to_string(state.caps.gamepad.right_trigger);
+    TexelIOSWindowDiagnosticCString("bluetooth_gamepad_assigned", assigned_detail.c_str());
+
+    XELOGI("""
+if sdl_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDL gamepad assignment")
+sdl_text = sdl_text.replace(anchor, replacement, 1)
+
+anchor = """    XELOGI("SDL OnControllerDeviceRemoved: \\"{}\\", GUID({}), driver_slot({}).",
+           name ? name : "?", guid_str, *idx);"""
+replacement = """    std::string removed_detail = std::string("name=") + (name ? name : "?") +
+        " driver_slot=" + std::to_string(*idx) + " guid=" + guid_str;
+    TexelIOSWindowDiagnosticCString("bluetooth_gamepad_removed", removed_detail.c_str());
+    XELOGI("SDL OnControllerDeviceRemoved: \\"{}\\", GUID({}), driver_slot({}).",
+           name ? name : "?", guid_str, *idx);"""
+if sdl_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDL gamepad removal")
+sdl_text = sdl_text.replace(anchor, replacement, 1)
+
+# Log actual physical button transitions and sampled analog movement, then
+# compare those events with the XInput state above.
+anchor = """  controllers_.at(*idx).state_changed = true;
+}
+
+void SDLInputDriver::OnControllerDeviceButtonChanged"""
+replacement = """  controllers_.at(*idx).state_changed = true;
+  static std::atomic<uint64_t> texel_sdl_axis_events{0};
+  const uint64_t axis_event = texel_sdl_axis_events.fetch_add(1, std::memory_order_relaxed);
+  if ((axis_event % 12) == 0) {
+    const auto& state = controllers_.at(*idx).state.gamepad;
+    std::string detail = "driver_slot=" + std::to_string(*idx) +
+        " axis=" + std::to_string(event.gaxis.axis) +
+        " raw=" + std::to_string(event.gaxis.value) +
+        " lx=" + std::to_string(state.thumb_lx) +
+        " ly=" + std::to_string(state.thumb_ly) +
+        " rx=" + std::to_string(state.thumb_rx) +
+        " ry=" + std::to_string(state.thumb_ry) +
+        " lt=" + std::to_string(state.left_trigger) +
+        " rt=" + std::to_string(state.right_trigger);
+    TexelIOSWindowDiagnosticCString("bluetooth_axis_motion", detail.c_str());
+  }
+}
+
+void SDLInputDriver::OnControllerDeviceButtonChanged"""
+if sdl_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDL axis event completion")
+sdl_text = sdl_text.replace(anchor, replacement, 1)
+
+anchor = """  controller.state.gamepad.buttons = xbuttons;
+  controller.state_changed = true;
+}"""
+replacement = """  controller.state.gamepad.buttons = xbuttons;
+  controller.state_changed = true;
+  std::string detail = "driver_slot=" + std::to_string(*idx) +
+      " button=" + std::to_string(event.gbutton.button) +
+      " down=" + std::to_string(event.gbutton.down) +
+      " xinput_buttons=" + std::to_string(xbuttons);
+  TexelIOSWindowDiagnosticCString("bluetooth_button_event", detail.c_str());
+}"""
+if sdl_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDL button event completion")
+sdl_text = sdl_text.replace(anchor, replacement, 1)
+
+sdl_source.write_text(sdl_text)
+print("Installed SDL3 Bluetooth controller discovery, button, axis, and XInput diagnostics.")
