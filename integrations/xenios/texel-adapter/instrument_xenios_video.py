@@ -698,6 +698,75 @@ print("Installed XInput HID polling diagnostics.")
 
 
 
+# Trace the iOS composite input driver before SDL itself. This is the layer
+# that creates and owns the physical SDL driver, and can silently fall back to
+# touch when physical setup or enumeration fails.
+ios_input_source = Path("xenios/src/xenia/hid/touch/touch_hid_ios.cc")
+ios_input_text = ios_input_source.read_text()
+ios_decl = 'extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);\\n'
+if ios_decl not in ios_input_text:
+    include_anchor = '#include "xenia/hid/touch/touch_input_driver_ios.h"\\n'
+    if ios_input_text.count(include_anchor) != 1:
+        raise SystemExit("Could not locate iOS composite input driver includes")
+    ios_input_text = ios_input_text.replace(include_anchor, include_anchor + '\\n' + ios_decl, 1)
+
+anchor = """  X_STATUS Setup() override {
+    if (physical_ && XFAILED(physical_->Setup())) {
+      physical_.reset();
+    }
+    if (physical_) {
+      physical_->set_devices_changed_callback(
+          [this]() { NotifyDevicesChanged(); });
+    }
+    return touch_->Setup();
+  }"""
+replacement = """  X_STATUS Setup() override {
+    TexelIOSWindowDiagnosticCString("ios_input_driver_setup_enter", "composite touch/physical driver Setup entered");
+    X_STATUS physical_result = X_STATUS_UNSUCCESSFUL;
+    if (physical_) {
+      physical_result = physical_->Setup();
+      std::string detail = "physical_setup_status=" + std::to_string(static_cast<int>(physical_result));
+      TexelIOSWindowDiagnosticCString(XSUCCEEDED(physical_result) ? "ios_physical_setup_ok" : "ios_physical_setup_failed", detail.c_str());
+      if (XFAILED(physical_result)) {
+        physical_.reset();
+      }
+    } else {
+      TexelIOSWindowDiagnosticCString("ios_physical_driver_missing", "SDL physical driver factory returned null");
+    }
+    if (physical_) {
+      physical_->set_devices_changed_callback(
+          [this]() { NotifyDevicesChanged(); });
+    }
+    const X_STATUS touch_result = touch_->Setup();
+    TexelIOSWindowDiagnosticCString(XSUCCEEDED(touch_result) ? "ios_touch_setup_ok" : "ios_touch_setup_failed",
+        ("touch_setup_status=" + std::to_string(static_cast<int>(touch_result))).c_str());
+    return touch_result;
+  }"""
+if ios_input_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate iOS composite driver Setup")
+ios_input_text = ios_input_text.replace(anchor, replacement, 1)
+
+anchor = """  std::vector<InputDeviceInfo> EnumerateDevices() override {
+    auto devices = physical_ ? physical_->EnumerateDevices()
+                             : std::vector<InputDeviceInfo>{};
+    if (devices.empty()) {
+      devices = touch_->EnumerateDevices();"""
+replacement = """  std::vector<InputDeviceInfo> EnumerateDevices() override {
+    auto devices = physical_ ? physical_->EnumerateDevices()
+                             : std::vector<InputDeviceInfo>{};
+    std::string physical_detail = "physical_driver=" + std::to_string(physical_ != nullptr) +
+        " physical_devices=" + std::to_string(devices.size());
+    TexelIOSWindowDiagnosticCString("ios_physical_enumeration", physical_detail.c_str());
+    if (devices.empty()) {
+      devices = touch_->EnumerateDevices();
+      TexelIOSWindowDiagnosticCString("ios_touch_fallback_enumerated",
+          ("touch_devices=" + std::to_string(devices.size())).c_str());"""
+if ios_input_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate iOS composite EnumerateDevices")
+ios_input_text = ios_input_text.replace(anchor, replacement, 1)
+ios_input_source.write_text(ios_input_text)
+print("Installed iOS composite-driver setup and fallback diagnostics.")
+
 # Trace external Bluetooth controllers through SDL3 and into the XInput state
 # consumed by Xbox 360 titles. XeniOS already uses SDL3/GameController on iOS;
 # this instruments that existing path rather than adding a second controller API.
