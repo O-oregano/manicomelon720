@@ -572,3 +572,127 @@ if core_text.count(anchor) != 1: raise SystemExit("Could not locate Window::OnPa
 core_text = core_text.replace(anchor, replacement, 1)
 window_core.write_text(core_text)
 print("Installed generic Window presenter/surface lifecycle diagnostics.")
+
+
+# Trace the complete touch path: UIKit touch -> resolved XInput state -> HID polling.
+# The native overlay and HID driver are already present in the host bridge; this
+# instrumentation identifies which boundary is dropping input on the device.
+touch_overlay_source = Path("xenios/src/xenia/ui/ios/touch/touch_controls_overlay_ios.mm")
+touch_overlay_text = touch_overlay_source.read_text()
+if "#include <atomic>" not in touch_overlay_text:
+    touch_overlay_text = touch_overlay_text.replace(
+        "#include <algorithm>",
+        "#include <algorithm>\n#include <atomic>",
+        1
+    )
+touch_diag_decl = 'extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);\n'
+if touch_diag_decl not in touch_overlay_text:
+    include_anchor = '#include "xenia/ui/metal/metal_touch_glass.h"\n'
+    if touch_overlay_text.count(include_anchor) != 1:
+        raise SystemExit("Could not locate touch overlay diagnostic declaration point")
+    touch_overlay_text = touch_overlay_text.replace(
+        include_anchor, include_anchor + "\n" + touch_diag_decl, 1
+    )
+
+touch_begin_anchor = """- (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)__unused event {
+  if (!runtime_model_ || !gameplay_overlay_active_) {
+    return;
+  }
+
+  const auto& controls = runtime_model_->layout().controls;"""
+touch_begin_replacement = """- (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)__unused event {
+  if (!runtime_model_ || !gameplay_overlay_active_) {
+    TexelIOSWindowDiagnosticCString("touch_began_ignored", "runtime model missing or gameplay overlay inactive");
+    return;
+  }
+
+  const auto& controls = runtime_model_->layout().controls;
+  std::string touch_detail = "touches=" + std::to_string(touches.count) +
+      " controls=" + std::to_string(controls.size()) +
+      " control_views=" + std::to_string(control_views_.count) +
+      " bounds=" + std::to_string(static_cast<int>(self.bounds.size.width)) + "x" +
+      std::to_string(static_cast<int>(self.bounds.size.height));
+  TexelIOSWindowDiagnosticCString("touch_began", touch_detail.c_str());"""
+if touch_overlay_text.count(touch_begin_anchor) != 1:
+    raise SystemExit("Could not uniquely locate touch began handler")
+touch_overlay_text = touch_overlay_text.replace(touch_begin_anchor, touch_begin_replacement, 1)
+
+state_anchor = """  runtime_model_->StoreResolvedState(state);
+  [self applyCaptureVisualState];
+  [self updateDisplayLinkPausedState];
+}
+
+// The display link only has work while a finger is down"""
+state_replacement = """  runtime_model_->StoreResolvedState(state);
+  static std::atomic<uint64_t> texel_touch_publish_count{0};
+  const uint64_t texel_touch_publish =
+      texel_touch_publish_count.fetch_add(1, std::memory_order_relaxed);
+  if ((texel_touch_publish % 30) == 0 || state.buttons || state.left_trigger ||
+      state.right_trigger || state.thumb_lx || state.thumb_ly ||
+      state.thumb_rx || state.thumb_ry) {
+    std::string touch_detail =
+        "gameplay=" + std::to_string(state.gameplay_enabled) +
+        " buttons=" + std::to_string(state.buttons) +
+        " lt=" + std::to_string(state.left_trigger) +
+        " rt=" + std::to_string(state.right_trigger) +
+        " lx=" + std::to_string(state.thumb_lx) +
+        " ly=" + std::to_string(state.thumb_ly) +
+        " rx=" + std::to_string(state.thumb_rx) +
+        " ry=" + std::to_string(state.thumb_ry) +
+        " captures=" + std::to_string(active_captures_.size());
+    TexelIOSWindowDiagnosticCString("touch_resolved_state", touch_detail.c_str());
+  }
+  [self applyCaptureVisualState];
+  [self updateDisplayLinkPausedState];
+}
+
+// The display link only has work while a finger is down"""
+if touch_overlay_text.count(state_anchor) != 1:
+    raise SystemExit("Could not uniquely locate resolved touch state publication")
+touch_overlay_text = touch_overlay_text.replace(state_anchor, state_replacement, 1)
+touch_overlay_source.write_text(touch_overlay_text)
+print("Installed UIKit touch-event and resolved XInput-state diagnostics.")
+
+touch_driver_source = Path("xenios/src/xenia/hid/touch/touch_input_driver_ios.cc")
+touch_driver_text = touch_driver_source.read_text()
+if "#include <atomic>" not in touch_driver_text:
+    touch_driver_text = touch_driver_text.replace(
+        "#include <algorithm>",
+        "#include <algorithm>\n#include <atomic>",
+        1
+    )
+driver_decl = 'extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);\n'
+if driver_decl not in touch_driver_text:
+    include_anchor = '#include "xenia/ui/virtual_key.h"\n'
+    if touch_driver_text.count(include_anchor) != 1:
+        raise SystemExit("Could not locate touch HID diagnostic declaration point")
+    touch_driver_text = touch_driver_text.replace(
+        include_anchor, include_anchor + "\n" + driver_decl, 1
+    )
+driver_anchor = """  IOSTouchResolvedState state = runtime_model_->LoadResolvedState();
+  std::memset(out_state, 0, sizeof(*out_state));"""
+driver_replacement = """  IOSTouchResolvedState state = runtime_model_->LoadResolvedState();
+  static std::atomic<uint64_t> texel_touch_poll_count{0};
+  const uint64_t texel_touch_poll =
+      texel_touch_poll_count.fetch_add(1, std::memory_order_relaxed);
+  if ((texel_touch_poll % 120) == 0 || state.buttons || state.left_trigger ||
+      state.right_trigger || state.thumb_lx || state.thumb_ly ||
+      state.thumb_rx || state.thumb_ry) {
+    std::string touch_detail =
+        "gameplay=" + std::to_string(state.gameplay_enabled) +
+        " buttons=" + std::to_string(state.buttons) +
+        " lt=" + std::to_string(state.left_trigger) +
+        " rt=" + std::to_string(state.right_trigger) +
+        " lx=" + std::to_string(state.thumb_lx) +
+        " ly=" + std::to_string(state.thumb_ly) +
+        " rx=" + std::to_string(state.thumb_rx) +
+        " ry=" + std::to_string(state.thumb_ry);
+    TexelIOSWindowDiagnosticCString("touch_hid_poll", touch_detail.c_str());
+  }
+  std::memset(out_state, 0, sizeof(*out_state));"""
+if touch_driver_text.count(driver_anchor) != 1:
+    raise SystemExit("Could not uniquely locate touch HID state read")
+touch_driver_text = touch_driver_text.replace(driver_anchor, driver_replacement, 1)
+touch_driver_source.write_text(touch_driver_text)
+print("Installed XInput HID polling diagnostics.")
+
