@@ -1,0 +1,34 @@
+name: Runner availability probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe-xcode-27:
+    name: Probe xcode-27 hosted runner
+    runs-on: xcode-27
+    timeout-minutes: 8
+    steps:
+      - name: Report runner and Xcode
+        run: |
+          echo "Runner label: xcode-27"
+          uname -a
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+  probe-macos-26:
+    name: Probe macos-26 hosted runner
+    runs-on: macos-26
+    timeout-minutes: 8
+    steps:
+      - name: Report runner and Xcode
+        run: |
+          echo "Runner label: macos-26"
+          uname -a
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks
