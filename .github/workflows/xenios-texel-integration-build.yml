@@ -1,5 +1,5 @@
 name: XeniOS Texel integration build
-# Diagnostic pass: print pinned Texel switch contexts and instrument the iOS Metal surface connection before the Xbox 360 patch.
+# Diagnostic pass: instrument iOS Metal presentation, touch input, and SDL3 Bluetooth controller input.
 # Rebuild trigger: XeniOS shader compiler path export fix.
 # Run 40: clean push-triggered retry after inspecting run 39.
 
@@ -109,7 +109,7 @@ jobs:
           fetch-depth: 0
           submodules: false
 
-      - name: Install on-device XeniOS video diagnostics
+      - name: Install on-device XeniOS touch and Bluetooth input diagnostics
         shell: bash
         run: |
           set -euo pipefail
