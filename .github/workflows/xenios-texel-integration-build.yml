@@ -198,6 +198,7 @@ jobs:
           finish = source.index(end, begin)
           replacement = r'''    # Build compatibility_data.json from the current upstream issues API.
               # The old release/tag asset is no longer published (HTTP 404).
+              import json
               import re
               from urllib.parse import urlencode
               from urllib.request import Request, urlopen
