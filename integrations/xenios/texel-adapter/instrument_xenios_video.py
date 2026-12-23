@@ -703,9 +703,9 @@ print("Installed XInput HID polling diagnostics.")
 # touch when physical setup or enumeration fails.
 ios_input_source = Path("xenios/src/xenia/hid/touch/touch_hid_ios.cc")
 ios_input_text = ios_input_source.read_text()
-ios_decl = 'extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);\\n'
+ios_decl = 'extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);\n'
 if ios_decl not in ios_input_text:
-    include_anchor = '#include "xenia/hid/touch/touch_input_driver_ios.h"\\n'
+    include_anchor = '#include "xenia/hid/touch/touch_input_driver_ios.h"\n'
     if ios_input_text.count(include_anchor) != 1:
         raise SystemExit("Could not locate iOS composite input driver includes")
     ios_input_text = ios_input_text.replace(include_anchor, include_anchor + '\\n' + ios_decl, 1)
