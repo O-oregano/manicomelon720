@@ -1,0 +1,38 @@
+name: Runner assignment diagnostic
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-26:
+    runs-on: macos-26
+    timeout-minutes: 5
+    steps:
+      - name: Confirm macOS 26 runner assignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "RUNNER_LABEL=macos-26"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+  xcode-27:
+    runs-on: xcode-27
+    timeout-minutes: 5
+    steps:
+      - name: Confirm Xcode 27 runner assignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "RUNNER_LABEL=xcode-27"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
