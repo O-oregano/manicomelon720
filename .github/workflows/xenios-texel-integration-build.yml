@@ -169,7 +169,49 @@ jobs:
           if removed != 1:
               raise SystemExit("Expected unsupported UIMenuLeaf subtitle block not found exactly once")
           alert_actions.write_text(alert_source)
-          print("Guarded iOS 27-only UIKit declarations and removed unsupported UIMenuLeaf subtitle access.")
+          # StateReporting.framework and its public header only exist in the iOS 27 SDK.
+          # Keep the API on SDK 27+, but compile a no-op implementation with SDK 26.
+          state_reporting = Path("xenios/src/xenia/ui/ios/shared/ios_state_reporting.mm")
+          state_reporting.write_text("""/**
+           ******************************************************************************
+           * Xenia : Xbox 360 Emulator Research Project                                 *
+           ******************************************************************************
+           * Copyright 2026 Ben Vanik. All rights reserved.                             *
+           * Released under the BSD license - see LICENSE in the root for more details. *
+           ******************************************************************************
+           */
+
+          #import "xenia/ui/ios/shared/ios_state_reporting.h"
+          #import <Foundation/Foundation.h>
+
+          #if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270000
+          // StateReporting is only present in the iOS 27 SDK.
+          #import <StateReporting/StateReporting.h>
+
+          void xe_ios_state_reporting_note_title(uint32_t title_id) {
+            if (@available(iOS 27.0, *)) {
+              @autoreleasepool {
+                SRStateReporter* reporter = [SRStateReporter reporterForDomain:@XE_IOS_STATE_DOMAIN_TITLE];
+                if (!title_id) {
+                  [reporter reportTransitionToStateLabel:nil stableMetadata:nil volatileMetadata:nil];
+                  return;
+                }
+                [reporter reportTransitionToStateLabel:@"game"
+                                        stableMetadata:@{
+                                          @"titleId" : [NSString stringWithFormat:@"%08X", title_id]
+                                        }
+                                      volatileMetadata:nil];
+              }
+            }
+          }
+          #else
+          // Older SDKs cannot compile or link the iOS 27-only framework.
+          void xe_ios_state_reporting_note_title(uint32_t title_id) {
+            (void)title_id;
+          }
+          #endif
+          """)
+          print("Guarded iOS 27-only UIKit and StateReporting APIs for older SDKs; removed unsupported UIMenuLeaf subtitle access.")
           PY
 
       - name: Build XeniOS framework from source with Metal diagnostics
