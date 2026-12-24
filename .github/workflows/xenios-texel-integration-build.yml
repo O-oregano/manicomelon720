@@ -11,6 +11,7 @@ on:
       - feature/xenios-zar-launch-flow
       - feature/xenios-touch-video-fix
       - feature/xenios-video-diagnostics
+      - feature/xenios-controller-os-diagnostics
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
