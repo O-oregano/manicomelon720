@@ -102,23 +102,21 @@ final class XeniOSControllerDiagnostics: NSObject {
         ].joined(separator: " ")
         XeniOSVideoDiagnostics.append("\(event) \(detail)")
 
+        let controllerName = controller.vendorName ?? "unknown"
         if let profile = controller.extendedGamepad {
-            profile.valueChangedHandler = { controller, element in
-                let controllerName = controller.vendorName ?? "unknown"
+            profile.valueChangedHandler = { [controllerName] _, element in
                 XeniOSVideoDiagnostics.append(
                     "gamecontroller_input name=\(controllerName) element_type=\(String(describing: type(of: element))) analog=\(element.isAnalog)"
                 )
             }
         } else if let profile = controller.gamepad {
-            profile.valueChangedHandler = { controller, element in
-                let controllerName = controller.vendorName ?? "unknown"
+            profile.valueChangedHandler = { [controllerName] _, element in
                 XeniOSVideoDiagnostics.append(
                     "gamecontroller_input name=\(controllerName) element_type=\(String(describing: type(of: element))) analog=\(element.isAnalog)"
                 )
             }
         } else if let profile = controller.microGamepad {
-            profile.valueChangedHandler = { controller, element in
-                let controllerName = controller.vendorName ?? "unknown"
+            profile.valueChangedHandler = { [controllerName] _, element in
                 XeniOSVideoDiagnostics.append(
                     "gamecontroller_input name=\(controllerName) element_type=\(String(describing: type(of: element))) analog=\(element.isAnalog)"
                 )
