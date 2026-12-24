@@ -123,34 +123,36 @@ jobs:
           from pathlib import Path
           p = Path("xenios/src/xenia/ui/ios/app/ios_external_display.mm")
           s = p.read_text()
-          old = """  if (@available(iOS 27.0, *)) {
-    UISceneConfiguration* configuration = [[[UISceneConfiguration alloc]
-        initWithName:@"External Display"
-         sessionRole:UIWindowSceneSessionRoleExternalDisplayNonInteractive] autorelease];
-    configuration.delegateClass = [XeniaExternalDisplaySceneDelegate class];
-    UISceneAccessoryRegistration* registration = [view_controller
-        registerSceneAccessory:[UISceneAccessory
-                                   externalNonInteractiveSceneAccessoryWithConfiguration:
-                                       configuration]];
-    registration.enabled = YES;
-    return [registration retain];
-  }
-"""
-          new = """#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270000
-  if (@available(iOS 27.0, *)) {
-    UISceneConfiguration* configuration = [[[UISceneConfiguration alloc]
-        initWithName:@"External Display"
-         sessionRole:UIWindowSceneSessionRoleExternalDisplayNonInteractive] autorelease];
-    configuration.delegateClass = [XeniaExternalDisplaySceneDelegate class];
-    UISceneAccessoryRegistration* registration = [view_controller
-        registerSceneAccessory:[UISceneAccessory
-                                   externalNonInteractiveSceneAccessoryWithConfiguration:
-                                       configuration]];
-    registration.enabled = YES;
-    return [registration retain];
-  }
-#endif
-"""
+          old = (
+              "  if (@available(iOS 27.0, *)) {\n"
+              "    UISceneConfiguration* configuration = [[[UISceneConfiguration alloc]\n"
+              "        initWithName:@\"External Display\"\n"
+              "         sessionRole:UIWindowSceneSessionRoleExternalDisplayNonInteractive] autorelease];\n"
+              "    configuration.delegateClass = [XeniaExternalDisplaySceneDelegate class];\n"
+              "    UISceneAccessoryRegistration* registration = [view_controller\n"
+              "        registerSceneAccessory:[UISceneAccessory\n"
+              "                                   externalNonInteractiveSceneAccessoryWithConfiguration:\n"
+              "                                       configuration]];\n"
+              "    registration.enabled = YES;\n"
+              "    return [registration retain];\n"
+              "  }\n"
+          )
+          new = (
+              "#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270000\n"
+              "  if (@available(iOS 27.0, *)) {\n"
+              "    UISceneConfiguration* configuration = [[[UISceneConfiguration alloc]\n"
+              "        initWithName:@\"External Display\"\n"
+              "         sessionRole:UIWindowSceneSessionRoleExternalDisplayNonInteractive] autorelease];\n"
+              "    configuration.delegateClass = [XeniaExternalDisplaySceneDelegate class];\n"
+              "    UISceneAccessoryRegistration* registration = [view_controller\n"
+              "        registerSceneAccessory:[UISceneAccessory\n"
+              "                                   externalNonInteractiveSceneAccessoryWithConfiguration:\n"
+              "                                       configuration]];\n"
+              "    registration.enabled = YES;\n"
+              "    return [registration retain];\n"
+              "  }\n"
+              "#endif\n"
+          )
           if s.count(old) != 1:
               raise SystemExit("Expected iOS 27 scene accessory block not found exactly once")
           p.write_text(s.replace(old, new, 1))
