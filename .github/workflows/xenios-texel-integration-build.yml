@@ -211,6 +211,28 @@ jobs:
           }
           #endif
           """)
+          # CMake's upstream iOS target weak-links StateReporting unconditionally.
+          # The linker still requires the framework to exist, so omit that flag on SDK 26.
+          import subprocess
+          sdk_version = subprocess.check_output(
+              ["xcrun", "--sdk", "iphoneos", "--show-sdk-version"], text=True
+          ).strip()
+          sdk_major = int(sdk_version.split(".", 1)[0])
+          if sdk_major < 27:
+              cmake_file = Path("xenios/src/xenia/ui/ios/CMakeLists.txt")
+              cmake_source = cmake_file.read_text()
+              weak_link_block = (
+                  "# StateReporting (ios_state_reporting.mm) is new in iOS 27; the app runs on 26.\\n"
+                  "target_link_options(xenia-ui-ios PUBLIC\\n"
+                  '  "SHELL:-weak_framework StateReporting"\\n'
+                  ")\\n"
+              )
+              if cmake_source.count(weak_link_block) != 1:
+                  raise SystemExit("Expected StateReporting weak-link block not found exactly once")
+              cmake_file.write_text(cmake_source.replace(weak_link_block, "", 1))
+              print(f"SDK {sdk_version}: omitted unavailable StateReporting linker flag.")
+          else:
+              print(f"SDK {sdk_version}: retaining StateReporting weak-link flag.")
           print("Guarded iOS 27-only UIKit and StateReporting APIs for older SDKs; removed unsupported UIMenuLeaf subtitle access.")
           PY
 
