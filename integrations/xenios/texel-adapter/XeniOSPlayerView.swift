@@ -95,6 +95,7 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
         func start(surface: XeniOSSurfaceView, viewController: UIViewController) {
             guard !started else { return }
             XeniOSVideoDiagnostics.beginSession(gameURL: gameURL)
+            XeniOSControllerDiagnostics.shared.startMonitoring()
             XeniOSVideoDiagnostics.append("Swift: player start requested; surface window=\(surface.window == nil ? "nil" : "attached")")
             videoLogger.notice("Player coordinator start requested; surface window=\(surface.window == nil ? "nil" : "attached", privacy: .public)")
             do {
