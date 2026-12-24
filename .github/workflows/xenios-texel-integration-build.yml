@@ -120,6 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
+          import re
           from pathlib import Path
           p = Path("xenios/src/xenia/ui/ios/app/ios_external_display.mm")
           s = p.read_text()
@@ -156,7 +157,19 @@ jobs:
           if s.count(old) != 1:
               raise SystemExit("Expected iOS 27 scene accessory block not found exactly once")
           p.write_text(s.replace(old, new, 1))
-          print("Guarded iOS 27-only UIKit declarations by SDK availability.")
+          alert_actions = Path("xenios/src/xenia/ui/ios/shared/ios_alert_actions.mm")
+          alert_source = alert_actions.read_text()
+          alert_source, removed = re.subn(
+              r"    if \(leaf\.subtitle\.length\) \{.*?    \}\n",
+              "",
+              alert_source,
+              count=1,
+              flags=re.DOTALL,
+          )
+          if removed != 1:
+              raise SystemExit("Expected unsupported UIMenuLeaf subtitle block not found exactly once")
+          alert_actions.write_text(alert_source)
+          print("Guarded iOS 27-only UIKit declarations and removed unsupported UIMenuLeaf subtitle access.")
           PY
 
       - name: Build XeniOS framework from source with Metal diagnostics
