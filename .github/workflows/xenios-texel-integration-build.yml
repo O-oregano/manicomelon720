@@ -115,6 +115,48 @@ jobs:
           set -euo pipefail
           python3 integrations/xenios/texel-adapter/instrument_xenios_video.py
 
+      - name: Guard iOS 27-only scene accessory APIs for older SDKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("xenios/src/xenia/ui/ios/app/ios_external_display.mm")
+          s = p.read_text()
+          old = """  if (@available(iOS 27.0, *)) {
+    UISceneConfiguration* configuration = [[[UISceneConfiguration alloc]
+        initWithName:@"External Display"
+         sessionRole:UIWindowSceneSessionRoleExternalDisplayNonInteractive] autorelease];
+    configuration.delegateClass = [XeniaExternalDisplaySceneDelegate class];
+    UISceneAccessoryRegistration* registration = [view_controller
+        registerSceneAccessory:[UISceneAccessory
+                                   externalNonInteractiveSceneAccessoryWithConfiguration:
+                                       configuration]];
+    registration.enabled = YES;
+    return [registration retain];
+  }
+"""
+          new = """#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270000
+  if (@available(iOS 27.0, *)) {
+    UISceneConfiguration* configuration = [[[UISceneConfiguration alloc]
+        initWithName:@"External Display"
+         sessionRole:UIWindowSceneSessionRoleExternalDisplayNonInteractive] autorelease];
+    configuration.delegateClass = [XeniaExternalDisplaySceneDelegate class];
+    UISceneAccessoryRegistration* registration = [view_controller
+        registerSceneAccessory:[UISceneAccessory
+                                   externalNonInteractiveSceneAccessoryWithConfiguration:
+                                       configuration]];
+    registration.enabled = YES;
+    return [registration retain];
+  }
+#endif
+"""
+          if s.count(old) != 1:
+              raise SystemExit("Expected iOS 27 scene accessory block not found exactly once")
+          p.write_text(s.replace(old, new, 1))
+          print("Guarded iOS 27-only UIKit declarations by SDK availability.")
+          PY
+
       - name: Build XeniOS framework from source with Metal diagnostics
         shell: bash
         env:
