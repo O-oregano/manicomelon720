@@ -24,13 +24,13 @@ permissions:
 
 jobs:
   build-texel-with-xenios-adapter:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - name: Checkout integration repository
         uses: actions/checkout@v4
 
-      - name: Verify Xcode 27 and iOS 27 SDK
+      - name: Verify available Xcode and iOS SDK
         shell: bash
         run: |
           set -euo pipefail
