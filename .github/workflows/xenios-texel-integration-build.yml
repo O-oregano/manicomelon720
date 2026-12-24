@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   build-texel-with-xenios-adapter:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - name: Checkout integration repository
