@@ -1,6 +1,7 @@
 name: XeniOS Texel integration build
 # Diagnostic pass: instrument iOS Metal presentation, touch input, and SDL3 Bluetooth controller input.
 # Rebuild trigger: XeniOS shader compiler path export fix.
+# Rebuild trigger: native Apple GameController XInput bridge and exported input diagnostics.
 # Run 40: clean push-triggered retry after inspecting run 39.
 
 on:
