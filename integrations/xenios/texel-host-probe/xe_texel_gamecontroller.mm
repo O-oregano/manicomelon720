@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -137,9 +138,10 @@ class AppleGameControllerInputDriver final : public InputDriver {
 
   X_RESULT GetCapabilities(uint32_t slot, uint32_t flags,
                            X_INPUT_CAPABILITIES* caps) override {
-    if (!caps || !ControllerForSlot(slot)) {
-      return X_ERROR_DEVICE_NOT_CONNECTED;
-    }
+    if (!caps) return X_ERROR_INVALID_PARAMETER;
+    GCController* controller = ControllerForSlot(slot);
+    if (!controller) return X_ERROR_DEVICE_NOT_CONNECTED;
+    [controller release];
     *caps = {};
     caps->type = XINPUT_DEVTYPE_GAMEPAD;
     caps->sub_type = XINPUT_DEVSUBTYPE_GAMEPAD;
@@ -198,6 +200,7 @@ class AppleGameControllerInputDriver final : public InputDriver {
       SetButton(&buttons, Pressed(micro.dpad.left), X_INPUT_GAMEPAD_DPAD_LEFT);
       SetButton(&buttons, Pressed(micro.dpad.right), X_INPUT_GAMEPAD_DPAD_RIGHT);
     } else {
+      [controller release];
       return X_ERROR_DEVICE_NOT_CONNECTED;
     }
 
@@ -217,19 +220,24 @@ class AppleGameControllerInputDriver final : public InputDriver {
                state.gamepad.left_trigger, state.gamepad.right_trigger);
       }
     }
+    [controller release];
     return X_ERROR_SUCCESS;
   }
 
   X_RESULT SetState(uint32_t slot, X_INPUT_VIBRATION* vibration) override {
-    return ControllerForSlot(slot) ? X_ERROR_SUCCESS
-                                   : X_ERROR_DEVICE_NOT_CONNECTED;
+    GCController* controller = ControllerForSlot(slot);
+    if (!controller) return X_ERROR_DEVICE_NOT_CONNECTED;
+    [controller release];
+    return X_ERROR_SUCCESS;
   }
 
   X_RESULT GetKeystroke(uint32_t slot, uint32_t flags,
                         X_INPUT_KEYSTROKE* key) override {
     if (!key) return X_ERROR_INVALID_PARAMETER;
-    return ControllerForSlot(slot) ? X_ERROR_EMPTY
-                                   : X_ERROR_DEVICE_NOT_CONNECTED;
+    GCController* controller = ControllerForSlot(slot);
+    if (!controller) return X_ERROR_DEVICE_NOT_CONNECTED;
+    [controller release];
+    return X_ERROR_EMPTY;
   }
 
  private:
@@ -243,14 +251,14 @@ class AppleGameControllerInputDriver final : public InputDriver {
         result = [[controllers_ objectAtIndex:index] retain];
       }
     }
-    return [result autorelease];
+    return result;
   }
 
   NSMutableArray* controllers_ = nil;
   id connect_token_ = nil;
   id disconnect_token_ = nil;
   std::mutex mutex_;
-  uint32_t packet_number_ = 0;
+  std::atomic<uint32_t> packet_number_{0};
   uint64_t active_samples_ = 0;
 };
 
