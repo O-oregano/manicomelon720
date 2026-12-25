@@ -220,7 +220,18 @@ extern "C" xe_texel_result xe_texel_session_initialize(
         },
         [](xe::ui::Window* window) {
           std::vector<std::unique_ptr<xe::hid::InputDriver>> drivers;
-          drivers.push_back(std::make_unique<TexelIOSInputDriver>(window, 0));
+          auto driver = std::make_unique<TexelIOSInputDriver>(window, 0);
+
+          // InputSystem::AddDriver only registers the driver and its change
+          // callback; InputSystem::Setup does not invoke InputDriver::Setup.
+          // Initialize both native GameController and touch/SDL fallback here,
+          // before the InputSystem performs its initial device reconciliation.
+          const xe::X_STATUS driver_status = driver->Setup();
+          if (XFAILED(driver_status)) {
+            return drivers;
+          }
+
+          drivers.push_back(std::move(driver));
           return drivers;
         },
         use_interpreter != 0);
