@@ -49,7 +49,7 @@ void AppendNativeDiagnostic(const std::string& message) {
     if (!directory) return;
     NSString* path = [directory stringByAppendingPathComponent:
         @"XeniOS-video-diagnostics.log"];
-    NSString* line = [message stringByAppendingString:@"\\n"];
+    NSString* line = [message stringByAppendingString:@"\n"];
     NSData* data = [line dataUsingEncoding:NSUTF8StringEncoding];
     if (!data) return;
     static std::mutex file_mutex;
