@@ -1,6 +1,7 @@
 add_library(xenia-texel-host SHARED
   xe_texel_host.cc
   xe_texel_touch_host.mm
+  xe_texel_gamecontroller.mm
   # Title metadata used by the native iOS UI support layer.
   "${PROJECT_SOURCE_DIR}/src/xenia/app/game_title_db.cc"
   # XeniOS' iOS guest-prompt context and UIKit document picker are host
