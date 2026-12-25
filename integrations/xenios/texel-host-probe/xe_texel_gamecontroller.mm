@@ -157,7 +157,7 @@ class AppleGameControllerInputDriver final : public InputDriver {
       InputDeviceInfo info{};
       info.driver_slot = static_cast<uint8_t>(kAppleSlotBase + i);
       info.stable_id = "apple-gamecontroller:" + name + ":" +
-                       std::to_string(controller.playerIndex);
+                       std::to_string(static_cast<unsigned long long>(controller.hash));
       info.display_name = name;
       info.subtype = XINPUT_DEVSUBTYPE_GAMEPAD;
       info.preferred_slot = i == 0 ? 0 : -1;
@@ -295,7 +295,7 @@ class AppleGameControllerInputDriver final : public InputDriver {
   id disconnect_token_ = nil;
   std::mutex mutex_;
   std::atomic<uint32_t> packet_number_{0};
-  uint64_t active_samples_ = 0;
+  std::atomic<uint64_t> active_samples_{0};
 };
 
 std::unique_ptr<InputDriver> CreateAppleGameControllerDriver(
