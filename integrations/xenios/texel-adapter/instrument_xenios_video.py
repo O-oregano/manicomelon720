@@ -787,6 +787,28 @@ if sdl_decl not in sdl_text:
         include_anchor, include_anchor + "\n" + sdl_decl, 1
     )
 
+# The native Texel UIKit app does not enter through SDL_main.h. SDL3
+# keeps SDL_MainIsReady false on iOS unless the host calls SDL_SetMainReady.
+# Mark it ready on the UIKit main thread before SDLInputDriver starts its
+# background event thread and calls SDL_InitSubSystem(SDL_INIT_EVENTS).
+setup_anchor = """X_STATUS SDLInputDriver::Setup() {
+  std::promise<X_STATUS> init_promise;"""
+setup_replacement = """X_STATUS SDLInputDriver::Setup() {
+#if XE_PLATFORM_IOS
+  auto mark_sdl_main_ready = [](void*) { SDL_SetMainReady(); };
+  if (pthread_main_np()) {
+    mark_sdl_main_ready(nullptr);
+  } else {
+    dispatch_sync_f(dispatch_get_main_queue(), nullptr, mark_sdl_main_ready);
+  }
+  TexelIOSWindowDiagnosticCString("bluetooth_sdl_main_ready",
+      "SDL_SetMainReady called on UIKit main thread");
+#endif
+  std::promise<X_STATUS> init_promise;"""
+if sdl_text.count(setup_anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDLInputDriver::Setup for SDL3 main-thread readiness patch")
+sdl_text = sdl_text.replace(setup_anchor, setup_replacement, 1)
+
 # Record SDL startup stages so a missing controller event can be distinguished
 # from SDL/GameController initialization failing before enumeration begins.
 anchor = """  if (!xe::helper::sdl::SDLHelper::Prepare()) {
