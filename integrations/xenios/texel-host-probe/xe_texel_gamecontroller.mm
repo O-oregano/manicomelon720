@@ -40,6 +40,31 @@ void SetButton(uint16_t* buttons, bool pressed, uint16_t mask) {
   if (pressed) *buttons |= mask;
 }
 
+// Append native input events to the same file exported by Texel's Swift UI.
+void AppendNativeDiagnostic(const std::string& message) {
+  @autoreleasepool {
+    NSArray<NSString*>* paths = NSSearchPathForDirectoriesInDomains(
+        NSDocumentDirectory, NSUserDomainMask, YES);
+    NSString* directory = paths.firstObject;
+    if (!directory) return;
+    NSString* path = [directory stringByAppendingPathComponent:
+        @"XeniOS-video-diagnostics.log"];
+    NSString* line = [message stringByAppendingString:@"\\n"];
+    NSData* data = [line dataUsingEncoding:NSUTF8StringEncoding];
+    if (!data) return;
+    static std::mutex file_mutex;
+    std::lock_guard<std::mutex> lock(file_mutex);
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
+      [[NSFileManager defaultManager] createFileAtPath:path contents:nil attributes:nil];
+    }
+    NSFileHandle* handle = [NSFileHandle fileHandleForWritingAtPath:path];
+    if (!handle) return;
+    [handle seekToEndOfFile];
+    [handle writeData:data];
+    [handle closeFile];
+  }
+}
+
 }  // namespace
 
 class AppleGameControllerInputDriver final : public InputDriver {
@@ -80,8 +105,10 @@ class AppleGameControllerInputDriver final : public InputDriver {
                         [controllers_ addObject:controller];
                       }
                     }
-                    XELOGI("Apple GameController connected: {}", 
-                           controller.vendorName.UTF8String ?: "unknown");
+                    const std::string name = controller.vendorName.UTF8String
+                        ? controller.vendorName.UTF8String : "unknown";
+                    XELOGI("Apple GameController connected: {}", name);
+                    AppendNativeDiagnostic("native_gamecontroller_connected name=" + name);
                     NotifyDevicesChanged();
                   }] retain];
       disconnect_token_ = [[center
@@ -95,8 +122,10 @@ class AppleGameControllerInputDriver final : public InputDriver {
                       std::lock_guard<std::mutex> lock(mutex_);
                       [controllers_ removeObject:controller];
                     }
-                    XELOGI("Apple GameController disconnected: {}",
-                           controller.vendorName.UTF8String ?: "unknown");
+                    const std::string name = controller.vendorName.UTF8String
+                        ? controller.vendorName.UTF8String : "unknown";
+                    XELOGI("Apple GameController disconnected: {}", name);
+                    AppendNativeDiagnostic("native_gamecontroller_disconnected name=" + name);
                     NotifyDevicesChanged();
                   }] retain];
     };
@@ -108,6 +137,8 @@ class AppleGameControllerInputDriver final : public InputDriver {
     }
     XELOGI("Apple GameController driver ready; devices={}",
            static_cast<unsigned long>(controllers_.count));
+    AppendNativeDiagnostic("native_gamecontroller_driver_ready count=" +
+                           std::to_string(controllers_.count));
     return X_STATUS_SUCCESS;
   }
 
@@ -212,12 +243,17 @@ class AppleGameControllerInputDriver final : public InputDriver {
         state.gamepad.thumb_ry != 0) {
       const uint64_t sample = ++active_samples_;
       if (sample == 1 || (sample % 120) == 0) {
-        XELOGI("Apple GameController XInput sample slot={} buttons=0x{:04X} lx={} ly={} rx={} ry={} lt={} rt={}",
-               slot, buttons, static_cast<int>(state.gamepad.thumb_lx),
-               static_cast<int>(state.gamepad.thumb_ly),
-               static_cast<int>(state.gamepad.thumb_rx),
-               static_cast<int>(state.gamepad.thumb_ry),
-               state.gamepad.left_trigger, state.gamepad.right_trigger);
+        const std::string detail =
+            "native_xinput_state slot=" + std::to_string(slot) +
+            " buttons=" + std::to_string(buttons) +
+            " lx=" + std::to_string(static_cast<int>(state.gamepad.thumb_lx)) +
+            " ly=" + std::to_string(static_cast<int>(state.gamepad.thumb_ly)) +
+            " rx=" + std::to_string(static_cast<int>(state.gamepad.thumb_rx)) +
+            " ry=" + std::to_string(static_cast<int>(state.gamepad.thumb_ry)) +
+            " lt=" + std::to_string(state.gamepad.left_trigger) +
+            " rt=" + std::to_string(state.gamepad.right_trigger);
+        XELOGI("{}", detail);
+        AppendNativeDiagnostic(detail);
       }
     }
     [controller release];
