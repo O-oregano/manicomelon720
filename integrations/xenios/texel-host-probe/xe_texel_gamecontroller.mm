@@ -49,7 +49,9 @@ void AppendNativeDiagnostic(const std::string& message) {
     if (!directory) return;
     NSString* path = [directory stringByAppendingPathComponent:
         @"XeniOS-video-diagnostics.log"];
-    NSString* line = [message stringByAppendingString:@"\n"];
+    NSString* message_string = [NSString stringWithUTF8String:message.c_str()];
+    if (!message_string) return;
+    NSString* line = [message_string stringByAppendingString:@"\n"];
     NSData* data = [line dataUsingEncoding:NSUTF8StringEncoding];
     if (!data) return;
     static std::mutex file_mutex;
@@ -222,7 +224,6 @@ class AppleGameControllerInputDriver final : public InputDriver {
       SetButton(&buttons, Pressed(standard.dpad.down), X_INPUT_GAMEPAD_DPAD_DOWN);
       SetButton(&buttons, Pressed(standard.dpad.left), X_INPUT_GAMEPAD_DPAD_LEFT);
       SetButton(&buttons, Pressed(standard.dpad.right), X_INPUT_GAMEPAD_DPAD_RIGHT);
-      SetButton(&buttons, Pressed(standard.buttonMenu), X_INPUT_GAMEPAD_START);
     } else if (micro) {
       SetButton(&buttons, Pressed(micro.buttonA), X_INPUT_GAMEPAD_A);
       SetButton(&buttons, Pressed(micro.buttonX), X_INPUT_GAMEPAD_B);
