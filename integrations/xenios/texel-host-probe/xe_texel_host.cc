@@ -25,6 +25,9 @@ std::unique_ptr<InputDriver> CreateAppleGameControllerDriver(
 // Keep Apple GameController and the existing SDL/touch driver in one
 // InputDriver. Apple devices take precedence; SDL and touch remain the fallback.
 namespace {
+using xe::X_STATUS;
+using xe::X_RESULT;
+
 class TexelIOSInputDriver final : public xe::hid::InputDriver {
  public:
   TexelIOSInputDriver(xe::ui::Window* window, size_t z_order)
