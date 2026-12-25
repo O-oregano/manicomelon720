@@ -1,0 +1,264 @@
+#import <GameController/GameController.h>
+#import <Foundation/Foundation.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "xenia/hid/input_driver.h"
+#include "xenia/base/logging.h"
+
+namespace xe {
+namespace hid {
+namespace texel {
+
+namespace {
+constexpr uint8_t kAppleSlotBase = 0x80;
+constexpr uint8_t kAppleSlotLimit = 0x84;
+
+int16_t AxisToXInput(float value) {
+  const float clamped = std::max(-1.0f, std::min(1.0f, value));
+  const float scaled = clamped < 0.0f ? clamped * 32768.0f : clamped * 32767.0f;
+  return static_cast<int16_t>(std::lround(scaled));
+}
+
+uint8_t TriggerToXInput(float value) {
+  const float clamped = std::max(0.0f, std::min(1.0f, value));
+  return static_cast<uint8_t>(std::lround(clamped * 255.0f));
+}
+
+bool Pressed(GCControllerButtonInput* button) {
+  return button && button.isPressed;
+}
+
+void SetButton(uint16_t* buttons, bool pressed, uint16_t mask) {
+  if (pressed) *buttons |= mask;
+}
+
+}  // namespace
+
+class AppleGameControllerInputDriver final : public InputDriver {
+ public:
+  AppleGameControllerInputDriver(ui::Window* window, size_t z_order)
+      : InputDriver(window, z_order) {}
+
+  ~AppleGameControllerInputDriver() override {
+    if (connect_token_) {
+      [[NSNotificationCenter defaultCenter] removeObserver:connect_token_];
+      [connect_token_ release];
+      connect_token_ = nil;
+    }
+    if (disconnect_token_) {
+      [[NSNotificationCenter defaultCenter] removeObserver:disconnect_token_];
+      [disconnect_token_ release];
+      disconnect_token_ = nil;
+    }
+    [controllers_ release];
+    controllers_ = nil;
+  }
+
+  X_STATUS Setup() override {
+    auto install = ^{
+      [controllers_ release];
+      controllers_ = [[NSMutableArray alloc] initWithArray:[GCController controllers]];
+      NSNotificationCenter* center = [NSNotificationCenter defaultCenter];
+      connect_token_ = [[center
+          addObserverForName:GCControllerDidConnectNotification
+                      object:nil
+                       queue:[NSOperationQueue mainQueue]
+                  usingBlock:^(NSNotification* note) {
+                    GCController* controller = (GCController*)note.object;
+                    if (!controller) return;
+                    {
+                      std::lock_guard<std::mutex> lock(mutex_);
+                      if (![controllers_ containsObject:controller]) {
+                        [controllers_ addObject:controller];
+                      }
+                    }
+                    XELOGI("Apple GameController connected: {}", 
+                           controller.vendorName.UTF8String ?: "unknown");
+                    NotifyDevicesChanged();
+                  }] retain];
+      disconnect_token_ = [[center
+          addObserverForName:GCControllerDidDisconnectNotification
+                      object:nil
+                       queue:[NSOperationQueue mainQueue]
+                  usingBlock:^(NSNotification* note) {
+                    GCController* controller = (GCController*)note.object;
+                    if (!controller) return;
+                    {
+                      std::lock_guard<std::mutex> lock(mutex_);
+                      [controllers_ removeObject:controller];
+                    }
+                    XELOGI("Apple GameController disconnected: {}",
+                           controller.vendorName.UTF8String ?: "unknown");
+                    NotifyDevicesChanged();
+                  }] retain];
+    };
+
+    if ([NSThread isMainThread]) {
+      install();
+    } else {
+      dispatch_sync(dispatch_get_main_queue(), install);
+    }
+    XELOGI("Apple GameController driver ready; devices={}",
+           static_cast<unsigned long>(controllers_.count));
+    return X_STATUS_SUCCESS;
+  }
+
+  InputType GetInputType() const override { return InputType::Controller; }
+
+  std::vector<InputDeviceInfo> EnumerateDevices() override {
+    std::vector<InputDeviceInfo> devices;
+    std::lock_guard<std::mutex> lock(mutex_);
+    const NSUInteger count = std::min<NSUInteger>(controllers_.count, 4);
+    devices.reserve(count);
+    for (NSUInteger i = 0; i < count; ++i) {
+      GCController* controller = [controllers_ objectAtIndex:i];
+      const std::string name = controller.vendorName.UTF8String
+                                   ? controller.vendorName.UTF8String
+                                   : "Apple GameController";
+      InputDeviceInfo info{};
+      info.driver_slot = static_cast<uint8_t>(kAppleSlotBase + i);
+      info.stable_id = "apple-gamecontroller:" + name + ":" +
+                       std::to_string(controller.playerIndex);
+      info.display_name = name;
+      info.subtype = XINPUT_DEVSUBTYPE_GAMEPAD;
+      info.preferred_slot = i == 0 ? 0 : -1;
+      info.auto_bind = true;
+      devices.push_back(std::move(info));
+    }
+    return devices;
+  }
+
+  X_RESULT GetCapabilities(uint32_t slot, uint32_t flags,
+                           X_INPUT_CAPABILITIES* caps) override {
+    if (!caps || !ControllerForSlot(slot)) {
+      return X_ERROR_DEVICE_NOT_CONNECTED;
+    }
+    *caps = {};
+    caps->type = XINPUT_DEVTYPE_GAMEPAD;
+    caps->sub_type = XINPUT_DEVSUBTYPE_GAMEPAD;
+    return X_ERROR_SUCCESS;
+  }
+
+  X_RESULT GetState(uint32_t slot, X_INPUT_STATE* out_state) override {
+    if (!out_state) return X_ERROR_INVALID_PARAMETER;
+    GCController* controller = ControllerForSlot(slot);
+    if (!controller) return X_ERROR_DEVICE_NOT_CONNECTED;
+
+    X_INPUT_STATE state{};
+    state.packet_number = ++packet_number_;
+    uint16_t buttons = 0;
+
+    GCExtendedGamepad* extended = controller.extendedGamepad;
+    GCGamepad* standard = controller.gamepad;
+    GCMicroGamepad* micro = controller.microGamepad;
+
+    if (extended) {
+      SetButton(&buttons, Pressed(extended.buttonA), X_INPUT_GAMEPAD_A);
+      SetButton(&buttons, Pressed(extended.buttonB), X_INPUT_GAMEPAD_B);
+      SetButton(&buttons, Pressed(extended.buttonX), X_INPUT_GAMEPAD_X);
+      SetButton(&buttons, Pressed(extended.buttonY), X_INPUT_GAMEPAD_Y);
+      SetButton(&buttons, Pressed(extended.dpad.up), X_INPUT_GAMEPAD_DPAD_UP);
+      SetButton(&buttons, Pressed(extended.dpad.down), X_INPUT_GAMEPAD_DPAD_DOWN);
+      SetButton(&buttons, Pressed(extended.dpad.left), X_INPUT_GAMEPAD_DPAD_LEFT);
+      SetButton(&buttons, Pressed(extended.dpad.right), X_INPUT_GAMEPAD_DPAD_RIGHT);
+      SetButton(&buttons, Pressed(extended.buttonMenu), X_INPUT_GAMEPAD_START);
+      SetButton(&buttons, Pressed(extended.buttonOptions), X_INPUT_GAMEPAD_BACK);
+      SetButton(&buttons, Pressed(extended.leftShoulder), X_INPUT_GAMEPAD_LEFT_SHOULDER);
+      SetButton(&buttons, Pressed(extended.rightShoulder), X_INPUT_GAMEPAD_RIGHT_SHOULDER);
+      state.gamepad.left_trigger = TriggerToXInput(extended.leftTrigger.value);
+      state.gamepad.right_trigger = TriggerToXInput(extended.rightTrigger.value);
+      state.gamepad.thumb_lx = AxisToXInput(extended.leftThumbstick.xAxis.value);
+      state.gamepad.thumb_ly = AxisToXInput(extended.leftThumbstick.yAxis.value);
+      state.gamepad.thumb_rx = AxisToXInput(extended.rightThumbstick.xAxis.value);
+      state.gamepad.thumb_ry = AxisToXInput(extended.rightThumbstick.yAxis.value);
+      SetButton(&buttons, Pressed(extended.leftThumbstickButton), X_INPUT_GAMEPAD_LEFT_THUMB);
+      SetButton(&buttons, Pressed(extended.rightThumbstickButton), X_INPUT_GAMEPAD_RIGHT_THUMB);
+    } else if (standard) {
+      SetButton(&buttons, Pressed(standard.buttonA), X_INPUT_GAMEPAD_A);
+      SetButton(&buttons, Pressed(standard.buttonB), X_INPUT_GAMEPAD_B);
+      SetButton(&buttons, Pressed(standard.buttonX), X_INPUT_GAMEPAD_X);
+      SetButton(&buttons, Pressed(standard.buttonY), X_INPUT_GAMEPAD_Y);
+      SetButton(&buttons, Pressed(standard.dpad.up), X_INPUT_GAMEPAD_DPAD_UP);
+      SetButton(&buttons, Pressed(standard.dpad.down), X_INPUT_GAMEPAD_DPAD_DOWN);
+      SetButton(&buttons, Pressed(standard.dpad.left), X_INPUT_GAMEPAD_DPAD_LEFT);
+      SetButton(&buttons, Pressed(standard.dpad.right), X_INPUT_GAMEPAD_DPAD_RIGHT);
+      SetButton(&buttons, Pressed(standard.buttonMenu), X_INPUT_GAMEPAD_START);
+    } else if (micro) {
+      SetButton(&buttons, Pressed(micro.buttonA), X_INPUT_GAMEPAD_A);
+      SetButton(&buttons, Pressed(micro.buttonX), X_INPUT_GAMEPAD_B);
+      SetButton(&buttons, Pressed(micro.dpad.up), X_INPUT_GAMEPAD_DPAD_UP);
+      SetButton(&buttons, Pressed(micro.dpad.down), X_INPUT_GAMEPAD_DPAD_DOWN);
+      SetButton(&buttons, Pressed(micro.dpad.left), X_INPUT_GAMEPAD_DPAD_LEFT);
+      SetButton(&buttons, Pressed(micro.dpad.right), X_INPUT_GAMEPAD_DPAD_RIGHT);
+    } else {
+      return X_ERROR_DEVICE_NOT_CONNECTED;
+    }
+
+    state.gamepad.buttons = buttons;
+    *out_state = state;
+    if (buttons != 0 || state.gamepad.left_trigger != 0 ||
+        state.gamepad.right_trigger != 0 || state.gamepad.thumb_lx != 0 ||
+        state.gamepad.thumb_ly != 0 || state.gamepad.thumb_rx != 0 ||
+        state.gamepad.thumb_ry != 0) {
+      const uint64_t sample = ++active_samples_;
+      if (sample == 1 || (sample % 120) == 0) {
+        XELOGI("Apple GameController XInput sample slot={} buttons=0x{:04X} lx={} ly={} rx={} ry={} lt={} rt={}",
+               slot, buttons, static_cast<int>(state.gamepad.thumb_lx),
+               static_cast<int>(state.gamepad.thumb_ly),
+               static_cast<int>(state.gamepad.thumb_rx),
+               static_cast<int>(state.gamepad.thumb_ry),
+               state.gamepad.left_trigger, state.gamepad.right_trigger);
+      }
+    }
+    return X_ERROR_SUCCESS;
+  }
+
+  X_RESULT SetState(uint32_t slot, X_INPUT_VIBRATION* vibration) override {
+    return ControllerForSlot(slot) ? X_ERROR_SUCCESS
+                                   : X_ERROR_DEVICE_NOT_CONNECTED;
+  }
+
+  X_RESULT GetKeystroke(uint32_t slot, uint32_t flags,
+                        X_INPUT_KEYSTROKE* key) override {
+    if (!key) return X_ERROR_INVALID_PARAMETER;
+    return ControllerForSlot(slot) ? X_ERROR_EMPTY
+                                   : X_ERROR_DEVICE_NOT_CONNECTED;
+  }
+
+ private:
+  GCController* ControllerForSlot(uint32_t slot) {
+    if (slot < kAppleSlotBase || slot >= kAppleSlotLimit) return nil;
+    GCController* result = nil;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      const NSUInteger index = slot - kAppleSlotBase;
+      if (index < controllers_.count) {
+        result = [[controllers_ objectAtIndex:index] retain];
+      }
+    }
+    return [result autorelease];
+  }
+
+  NSMutableArray* controllers_ = nil;
+  id connect_token_ = nil;
+  id disconnect_token_ = nil;
+  std::mutex mutex_;
+  uint32_t packet_number_ = 0;
+  uint64_t active_samples_ = 0;
+};
+
+std::unique_ptr<InputDriver> CreateAppleGameControllerDriver(
+    ui::Window* window, size_t z_order) {
+  return std::make_unique<AppleGameControllerInputDriver>(window, z_order);
+}
+
+}  // namespace texel
+}  // namespace hid
+}  // namespace xe
