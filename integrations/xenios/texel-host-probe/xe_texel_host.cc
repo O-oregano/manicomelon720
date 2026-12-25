@@ -17,6 +17,91 @@
 DEFINE_path(storage_root, "", "Root storage path for XeniOS host services", "Storage");
 DEFINE_transient_bool(portable, false, "Use portable storage paths", "General");
 
+namespace xe::hid::texel {
+std::unique_ptr<InputDriver> CreateAppleGameControllerDriver(
+    xe::ui::Window* window, size_t z_order);
+}
+
+// Keep Apple GameController and the existing SDL/touch driver in one
+// InputDriver. Apple devices take precedence; SDL and touch remain the fallback.
+namespace {
+class TexelIOSInputDriver final : public xe::hid::InputDriver {
+ public:
+  TexelIOSInputDriver(xe::ui::Window* window, size_t z_order)
+      : InputDriver(window, z_order),
+        apple_(xe::hid::texel::CreateAppleGameControllerDriver(window, z_order)),
+        fallback_(xe::hid::touch::Create(window, z_order)) {}
+
+  xe::X_STATUS Setup() override {
+    if (apple_ && XFAILED(apple_->Setup())) apple_.reset();
+    if (apple_) apple_->set_devices_changed_callback([this]() { NotifyDevicesChanged(); });
+    if (fallback_ && XFAILED(fallback_->Setup())) fallback_.reset();
+    if (fallback_) fallback_->set_devices_changed_callback([this]() { NotifyDevicesChanged(); });
+    return fallback_ || apple_ ? X_STATUS_SUCCESS : X_STATUS_UNSUCCESSFUL;
+  }
+
+  xe::hid::InputType GetInputType() const override {
+    return xe::hid::InputType::Controller;
+  }
+
+  std::vector<xe::hid::InputDeviceInfo> EnumerateDevices() override {
+    auto devices = apple_ ? apple_->EnumerateDevices()
+                          : std::vector<xe::hid::InputDeviceInfo>{};
+    if (!devices.empty()) return devices;
+    return fallback_ ? fallback_->EnumerateDevices()
+                     : std::vector<xe::hid::InputDeviceInfo>{};
+  }
+
+  xe::X_RESULT GetCapabilities(uint32_t slot, uint32_t flags,
+                               xe::hid::X_INPUT_CAPABILITIES* caps) override {
+    return IsAppleSlot(slot) && apple_
+        ? apple_->GetCapabilities(slot, flags, caps)
+        : (fallback_ ? fallback_->GetCapabilities(slot, flags, caps)
+                     : X_ERROR_DEVICE_NOT_CONNECTED);
+  }
+  xe::X_RESULT GetState(uint32_t slot, xe::hid::X_INPUT_STATE* state) override {
+    return IsAppleSlot(slot) && apple_
+        ? apple_->GetState(slot, state)
+        : (fallback_ ? fallback_->GetState(slot, state)
+                     : X_ERROR_DEVICE_NOT_CONNECTED);
+  }
+  xe::X_RESULT SetState(uint32_t slot, xe::hid::X_INPUT_VIBRATION* vibration) override {
+    return IsAppleSlot(slot) && apple_
+        ? apple_->SetState(slot, vibration)
+        : (fallback_ ? fallback_->SetState(slot, vibration)
+                     : X_ERROR_DEVICE_NOT_CONNECTED);
+  }
+  xe::X_RESULT GetKeystroke(uint32_t slot, uint32_t flags,
+                            xe::hid::X_INPUT_KEYSTROKE* key) override {
+    return IsAppleSlot(slot) && apple_
+        ? apple_->GetKeystroke(slot, flags, key)
+        : (fallback_ ? fallback_->GetKeystroke(slot, flags, key)
+                     : X_ERROR_DEVICE_NOT_CONNECTED);
+  }
+  void OnBoundToSlot(uint8_t slot, uint32_t guest_slot) override {
+    if (IsAppleSlot(slot) && apple_) apple_->OnBoundToSlot(slot, guest_slot);
+    else if (fallback_) fallback_->OnBoundToSlot(slot, guest_slot);
+  }
+  void OnUnboundFromSlot(uint8_t slot) override {
+    if (IsAppleSlot(slot) && apple_) apple_->OnUnboundFromSlot(slot);
+    else if (fallback_) fallback_->OnUnboundFromSlot(slot);
+  }
+  void SetNativeMode(uint8_t slot, bool enabled) override {
+    if (IsAppleSlot(slot) && apple_) apple_->SetNativeMode(slot, enabled);
+    else if (fallback_) fallback_->SetNativeMode(slot, enabled);
+  }
+  void ResetKeystrokes() override {
+    if (apple_) apple_->ResetKeystrokes();
+    if (fallback_) fallback_->ResetKeystrokes();
+  }
+
+ private:
+  static bool IsAppleSlot(uint32_t slot) { return slot >= 0x80 && slot < 0x84; }
+  std::unique_ptr<xe::hid::InputDriver> apple_;
+  std::unique_ptr<xe::hid::InputDriver> fallback_;
+};
+}  // namespace
+
 extern "C" void* xe_texel_touch_host_attach(
     xe::ui::IOSWindowedAppContext* context, void* metal_view,
     void* view_controller);
@@ -132,7 +217,7 @@ extern "C" xe_texel_result xe_texel_session_initialize(
         },
         [](xe::ui::Window* window) {
           std::vector<std::unique_ptr<xe::hid::InputDriver>> drivers;
-          drivers.push_back(xe::hid::touch::Create(window, 0));
+          drivers.push_back(std::make_unique<TexelIOSInputDriver>(window, 0));
           return drivers;
         },
         use_interpreter != 0);
