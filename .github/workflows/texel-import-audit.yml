@@ -1,0 +1,54 @@
+name: Texel import pipeline audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/texel-xenios-full-integration
+    paths:
+      - ".github/workflows/texel-import-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit-import-pipeline:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+
+      - name: Download exact Texel source used by integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://git.intrapixel.com/texel/Texel.git "$RUNNER_TEMP/Texel"
+          git -C "$RUNNER_TEMP/Texel" checkout adb03092da2fec7919fa73d64512d538eb02097a
+          echo "TEXEL_ROOT=$RUNNER_TEMP/Texel" >> "$GITHUB_ENV"
+
+      - name: Locate and print import pipeline source
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="$RUNNER_TEMP/texel-import-audit.txt"
+          : > "$REPORT"
+          echo "=== IMPORT RELATED SOURCE FILES ===" | tee -a "$REPORT"
+          find "$TEXEL_ROOT/Texel" -type f \( -iname '*import*.swift' -o -iname '*identifier*.swift' -o -iname '*library*store*.swift' -o -iname '*game*.swift' \) | sort | tee -a "$REPORT"
+          echo "=== IMPORT EXTENSIONS, FILE PICKERS, COPY/MOVE, URL ACCESS ===" | tee -a "$REPORT"
+          grep -R -n -E 'supportedExtensions|allowedContentTypes|fileImporter|UIDocumentPicker|copyItem|moveItem|startAccessingSecurityScopedResource|stopAccessingSecurityScopedResource|RomIdentifier|GameImporter|fileURL\(for:' "$TEXEL_ROOT/Texel" --include='*.swift' | tee -a "$REPORT" || true
+          echo "=== ROM IDENTIFIER SOURCE ===" | tee -a "$REPORT"
+          find "$TEXEL_ROOT/Texel" -iname 'RomIdentifier.swift' -exec sh -c 'echo --- $1; cat "$1"' _ {} \; | tee -a "$REPORT"
+          echo "=== GAME IMPORTER SOURCE ===" | tee -a "$REPORT"
+          find "$TEXEL_ROOT/Texel" -iname 'GameImporter.swift' -exec sh -c 'echo --- $1; cat "$1"' _ {} \; | tee -a "$REPORT"
+          echo "=== LIBRARY STORE SOURCE ===" | tee -a "$REPORT"
+          find "$TEXEL_ROOT/Texel" -iname '*LibraryStore*.swift' -exec sh -c 'echo --- $1; cat "$1"' _ {} \; | tee -a "$REPORT"
+          echo "=== PATCH SCRIPT ===" | tee -a "$REPORT"
+          cat integrations/xenios/texel-adapter/apply_texel_zar_patch.py | tee -a "$REPORT"
+
+      - name: Upload import audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-import-pipeline-audit
+          path: ${{ runner.temp }}/texel-import-audit.txt
+          retention-days: 7

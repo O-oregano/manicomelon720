@@ -1,10 +1,13 @@
 #include "xe_texel_host.h"
 
+#include <algorithm>
 #include <filesystem>
+#include <cstring>
 #include <memory>
 #include <new>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "xenia/apu/phase/phase_audio_system.h"
@@ -16,6 +19,8 @@
 #include "xenia/kernel/kernel_state.h"
 #include "xenia/kernel/xam/profile_manager.h"
 #include "xenia/kernel/xam/xam_state.h"
+#include "xenia/ui/ios/launcher/zar_converter.h"
+#include "xenia/ui/ios/launcher/ios_xefu.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
 #include "xenia/ui/window.h"
 
@@ -206,7 +211,7 @@ static bool xe_texel_install_profile_callbacks(xe_texel_session* session) {
   return true;
 }
 
-extern "C" uint32_t xe_texel_abi_version(void) { return 3; }
+extern "C" uint32_t xe_texel_abi_version(void) { return 4; }
 
 extern "C" xe_texel_result xe_texel_session_create(
     const char* command_line, const char* storage_path,
@@ -452,6 +457,140 @@ extern "C" xe_texel_result xe_texel_session_detach_ios_view(
   session->ios_context.set_metal_view(nullptr);
   session->ios_context.set_view_controller(nullptr);
   return XE_TEXEL_OK;
+}
+
+
+namespace {
+
+void xe_texel_copy_zar_error(char* destination, size_t capacity,
+                             const std::string& message) {
+  if (!destination || !capacity) {
+    return;
+  }
+  const size_t copied = std::min(capacity - 1, message.size());
+  if (copied) {
+    std::memcpy(destination, message.data(), copied);
+  }
+  destination[copied] = '\0';
+}
+
+}  // namespace
+
+extern "C" xe_texel_result xe_texel_zar_estimate_path(
+    const char* source_path, const char* output_path,
+    uint64_t* out_input_bytes, uint64_t* out_estimated_output_bytes,
+    char* error_message, uint64_t error_message_capacity) {
+  if (!source_path || !source_path[0] || !output_path || !output_path[0] ||
+      !out_input_bytes || !out_estimated_output_bytes ||
+      (error_message_capacity && !error_message)) {
+    return XE_TEXEL_INVALID_ARGUMENT;
+  }
+  *out_input_bytes = 0;
+  *out_estimated_output_bytes = 0;
+  xe_texel_copy_zar_error(error_message, static_cast<size_t>(error_message_capacity), "");
+  try {
+    const xe::vfs::ZarConversionEstimate estimate =
+        xe::vfs::EstimatePathToZar(source_path, output_path);
+    *out_input_bytes = estimate.input_bytes;
+    *out_estimated_output_bytes = estimate.estimated_output_bytes;
+    xe_texel_copy_zar_error(error_message, static_cast<size_t>(error_message_capacity),
+                            estimate.error_message);
+    return estimate.success ? XE_TEXEL_OK : XE_TEXEL_OPERATION_FAILED;
+  } catch (...) {
+    xe_texel_copy_zar_error(
+        error_message, static_cast<size_t>(error_message_capacity),
+        "Unexpected exception while estimating ZAR output.");
+    return XE_TEXEL_OPERATION_FAILED;
+  }
+}
+
+extern "C" xe_texel_result xe_texel_zar_convert_path(
+    const char* source_path, const char* output_path,
+    xe_texel_zar_progress_callback progress_callback,
+    xe_texel_zar_cancel_callback cancel_callback, void* callback_context,
+    uint32_t* out_files_written, uint64_t* out_bytes_written,
+    uint64_t* out_total_bytes, uint8_t* out_storage_full,
+    char* error_message, uint64_t error_message_capacity) {
+  if (!source_path || !source_path[0] || !output_path || !output_path[0] ||
+      !out_files_written || !out_bytes_written || !out_total_bytes ||
+      !out_storage_full || (error_message_capacity && !error_message)) {
+    return XE_TEXEL_INVALID_ARGUMENT;
+  }
+  *out_files_written = 0;
+  *out_bytes_written = 0;
+  *out_total_bytes = 0;
+  *out_storage_full = 0;
+  xe_texel_copy_zar_error(error_message, static_cast<size_t>(error_message_capacity), "");
+  try {
+    xe::vfs::ZarConversionProgressCallback progress;
+    if (progress_callback) {
+      progress = [progress_callback, callback_context](
+                     const xe::vfs::ZarConversionProgress& update) {
+        progress_callback(update.bytes_written, update.total_bytes,
+                          update.files_written, update.current_path.c_str(),
+                          update.finalizing ? 1 : 0, callback_context);
+      };
+    }
+    xe::vfs::ZarConversionCancelCallback cancel;
+    if (cancel_callback) {
+      cancel = [cancel_callback, callback_context]() {
+        return cancel_callback(callback_context) != 0;
+      };
+    }
+
+    const xe::vfs::ZarConversionResult conversion =
+        xe::vfs::ConvertPathToZar(source_path, output_path, std::move(progress),
+                                  std::move(cancel));
+    *out_files_written = conversion.files_written;
+    *out_bytes_written = conversion.bytes_written;
+    *out_total_bytes = conversion.total_bytes;
+    *out_storage_full = conversion.storage_full ? 1 : 0;
+    xe_texel_copy_zar_error(error_message, static_cast<size_t>(error_message_capacity),
+                            conversion.error_message);
+    if (conversion.success) {
+      return XE_TEXEL_OK;
+    }
+    return conversion.cancelled ? XE_TEXEL_CANCELLED
+                                : XE_TEXEL_OPERATION_FAILED;
+  } catch (...) {
+    xe_texel_copy_zar_error(
+        error_message, static_cast<size_t>(error_message_capacity),
+        "Unexpected exception while converting to ZAR.");
+    return XE_TEXEL_OPERATION_FAILED;
+  }
+}
+
+extern "C" xe_texel_result xe_texel_zar_validate_archive(
+    const char* archive_path, uint8_t* out_valid, char* error_message,
+    uint64_t error_message_capacity) {
+  if (!archive_path || !archive_path[0] || !out_valid ||
+      (error_message_capacity && !error_message)) {
+    return XE_TEXEL_INVALID_ARGUMENT;
+  }
+  *out_valid = 0;
+  xe_texel_copy_zar_error(error_message, static_cast<size_t>(error_message_capacity), "");
+  try {
+    std::string validation_error;
+    const bool valid =
+        xe::vfs::ValidateZarArchive(archive_path, &validation_error);
+    *out_valid = valid ? 1 : 0;
+    xe_texel_copy_zar_error(error_message, static_cast<size_t>(error_message_capacity),
+                            validation_error);
+    return valid ? XE_TEXEL_OK : XE_TEXEL_OPERATION_FAILED;
+  } catch (...) {
+    xe_texel_copy_zar_error(
+        error_message, static_cast<size_t>(error_message_capacity),
+        "Unexpected exception while validating the ZAR archive.");
+    return XE_TEXEL_OPERATION_FAILED;
+  }
+}
+
+extern "C" uint8_t xe_texel_xefu_is_ready(void) {
+  try {
+    return xe::ui::IsIOSXeFuReady() ? 1 : 0;
+  } catch (...) {
+    return 0;
+  }
 }
 
 extern "C" void xe_texel_session_destroy(xe_texel_session* session) {

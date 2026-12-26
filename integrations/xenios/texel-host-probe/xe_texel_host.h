@@ -15,7 +15,9 @@ typedef enum xe_texel_result {
   XE_TEXEL_HOST_VIEW_FAILED = 4,
   XE_TEXEL_INVALID_STATE = 5,
   XE_TEXEL_SUBSYSTEM_INIT_FAILED = 6,
-  XE_TEXEL_LAUNCH_FAILED = 7
+  XE_TEXEL_LAUNCH_FAILED = 7,
+  XE_TEXEL_OPERATION_FAILED = 8,
+  XE_TEXEL_CANCELLED = 9
 } xe_texel_result;
 
 uint32_t xe_texel_abi_version(void);
@@ -45,6 +47,33 @@ xe_texel_result xe_texel_session_launch_path(
 xe_texel_result xe_texel_session_detach_ios_view(xe_texel_session* session);
 
 void xe_texel_session_destroy(xe_texel_session* session);
+
+// Returns whether XeniOS has an installed XeFu launcher for original Xbox games.
+// Call after XeniOS has initialized its storage/configuration.
+uint8_t xe_texel_xefu_is_ready(void);
+
+typedef void (*xe_texel_zar_progress_callback)(
+    uint64_t bytes_written, uint64_t total_bytes, uint32_t files_written,
+    const char* current_path, uint8_t finalizing, void* context);
+typedef uint8_t (*xe_texel_zar_cancel_callback)(void* context);
+
+// These functions reuse XeniOS' native ZAR converter. Run estimate/convert
+// off the UIKit main thread. Supported inputs are determined by XeniOS'
+// converter (ISO, XContent packages, and extracted game directories).
+xe_texel_result xe_texel_zar_estimate_path(
+    const char* source_path, const char* output_path,
+    uint64_t* out_input_bytes, uint64_t* out_estimated_output_bytes,
+    char* error_message, uint64_t error_message_capacity);
+xe_texel_result xe_texel_zar_convert_path(
+    const char* source_path, const char* output_path,
+    xe_texel_zar_progress_callback progress_callback,
+    xe_texel_zar_cancel_callback cancel_callback, void* callback_context,
+    uint32_t* out_files_written, uint64_t* out_bytes_written,
+    uint64_t* out_total_bytes, uint8_t* out_storage_full,
+    char* error_message, uint64_t error_message_capacity);
+xe_texel_result xe_texel_zar_validate_archive(
+    const char* archive_path, uint8_t* out_valid,
+    char* error_message, uint64_t error_message_capacity);
 
 #ifdef __cplusplus
 }

@@ -1,5 +1,6 @@
 name: XeniOS Texel integration build
 # Diagnostic pass: instrument iOS Metal presentation, touch input, and SDL3 Bluetooth controller input.
+# Integration pass: verify XeFu readiness bridge and linked-folder service in Texel.
 # Rebuild trigger: XeniOS shader compiler path export fix.
 # Run 40: clean push-triggered retry after inspecting run 39.
 
@@ -13,6 +14,7 @@ on:
       - feature/xenios-video-diagnostics
       - feature/xenios-controller-os-diagnostics
       - feature/xenios-profile-keyboard-bridge
+      - feature/texel-xenios-full-integration
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
@@ -459,6 +461,8 @@ jobs:
           cp integrations/xenios/texel-adapter/XeniOSSurfaceView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/XeniOSPlayerView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/XeniOSVideoDiagnostics.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
+          cp integrations/xenios/texel-adapter/XeniOSZarConverter.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
+          cp integrations/xenios/texel-adapter/TexelLinkedFolderStore.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           echo "Fresh XeniOS framework and Swift adapter sources staged in Texel."
 
       - name: Apply isolated Xbox 360 ZAR integration to Texel source
@@ -484,6 +488,8 @@ jobs:
             Texel/Emulation/XeniOS/XeniOSSurfaceView.swift
             Texel/Emulation/XeniOS/XeniOSPlayerView.swift
             Texel/Emulation/XeniOS/XeniOSVideoDiagnostics.swift
+            Texel/Emulation/XeniOS/XeniOSZarConverter.swift
+            Texel/Emulation/XeniOS/TexelLinkedFolderStore.swift
           ].each do |relative_path|
             file_ref = project.files.find { |file| file.real_path.to_s == File.join(ENV.fetch('TEXEL_ROOT'), relative_path) }
             file_ref ||= project.main_group.new_file(relative_path)

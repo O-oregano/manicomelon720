@@ -51,6 +51,7 @@ final class XeniOSCore {
     private typealias Launch = @convention(c) (OpaquePointer?, UnsafePointer<CChar>?) -> Int32
     private typealias Detach = @convention(c) (OpaquePointer?) -> Int32
     private typealias Destroy = @convention(c) (OpaquePointer?) -> Void
+    private typealias XeFuReady = @convention(c) () -> UInt8
 
     private let handle: UnsafeMutableRawPointer
     private let abiVersion: ABIVersion
@@ -60,6 +61,7 @@ final class XeniOSCore {
     private let launchPath: Launch
     private let detachView: Detach
     private let destroySession: Destroy
+    private let xeFuReady: XeFuReady
     private var session: OpaquePointer?
     private var attached = false
     private var initialized = false
@@ -96,9 +98,10 @@ final class XeniOSCore {
         launchPath = try symbol("xe_texel_session_launch_path", as: Launch.self)
         detachView = try symbol("xe_texel_session_detach_ios_view", as: Detach.self)
         destroySession = try symbol("xe_texel_session_destroy", as: Destroy.self)
+        xeFuReady = try symbol("xe_texel_xefu_is_ready", as: XeFuReady.self)
 
         Self.videoLogger.notice("Framework loaded; C ABI version=\(self.abiVersion(), privacy: .public)")
-        guard abiVersion() == 3 else {
+        guard abiVersion() == 4 else {
             throw CoreError.engineFailure("ABI version check", Int32(abiVersion()))
         }
 
@@ -178,6 +181,13 @@ final class XeniOSCore {
         self.session = nil
         attached = false
         initialized = false
+    }
+
+    /// Check whether XeniOS has the XeFu Xbox-original compatibility launcher installed.
+    /// Call after initialize(), once XeniOS has configured its storage paths.
+    func originalXboxCompatibilityReady() throws -> Bool {
+        guard initialized else { throw CoreError.invalidState }
+        return xeFuReady() != 0
     }
 
     // Keep the dlopen handle alive for every function pointer and session in this object.
