@@ -17,6 +17,11 @@ struct TexelTouchHost {
 };
 }  // namespace
 
+extern "C" bool xe_texel_touch_host_prompt_text(
+    void* opaque_host, const char* title, const char* description,
+    const char* default_text, size_t max_length, std::string* text_out,
+    bool* cancelled_out);
+
 extern "C" void* xe_texel_touch_host_attach(
     xe::ui::IOSWindowedAppContext* context, void* metal_view,
     void* view_controller) {
