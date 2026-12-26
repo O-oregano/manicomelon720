@@ -1,7 +1,9 @@
 #import <UIKit/UIKit.h>
 
+#include <dispatch/dispatch.h>
 #include <memory>
 #include <new>
+#include <string>
 
 #include "xenia/hid/touch/touch_layout_ios.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
@@ -11,6 +13,7 @@ namespace {
 struct TexelTouchHost {
   std::unique_ptr<xe::hid::touch::IOSTouchRuntimeModel> runtime_model;
   XeniaTouchControlsOverlayView* overlay = nil;
+  UIViewController* view_controller = nil;  // Owned by Texel.
 };
 }  // namespace
 
@@ -31,6 +34,7 @@ extern "C" void* xe_texel_touch_host_attach(
 
     UIView* surface = (UIView*)metal_view;
     UIViewController* controller = (UIViewController*)view_controller;
+    host->view_controller = controller;
     XeniaTouchControlsOverlayView* overlay =
         [[XeniaTouchControlsOverlayView alloc]
             initWithRuntimeModel:host->runtime_model.get()];
@@ -47,6 +51,70 @@ extern "C" void* xe_texel_touch_host_attach(
     [controller.view addSubview:overlay];
     [overlay setGameplayOverlayVisible:YES animated:NO];
     host->overlay = overlay;
+    context->set_keyboard_prompt_callback([host](
+        const std::string& title, const std::string& description,
+        const std::string& default_text, size_t max_length,
+        std::string* text_out, bool* cancelled_out) {
+      if (!host->view_controller || [NSThread isMainThread]) {
+        if (cancelled_out) *cancelled_out = true;
+        return false;
+      }
+      __block BOOL handled = NO;
+      __block BOOL cancelled = YES;
+      __block NSString* entered_text = nil;
+      dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+      NSString* title_text = [NSString stringWithUTF8String:title.c_str()] ?: @"";
+      NSString* message_text = [NSString stringWithUTF8String:description.c_str()] ?: @"";
+      NSString* initial_text = [NSString stringWithUTF8String:default_text.c_str()] ?: @"";
+      dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController* presenter = host->view_controller;
+        while (presenter.presentedViewController) {
+          presenter = presenter.presentedViewController;
+        }
+        UIAlertController* alert =
+            [UIAlertController alertControllerWithTitle:title_text
+                                                message:message_text
+                                         preferredStyle:UIAlertControllerStyleAlert];
+        [alert addTextFieldWithConfigurationHandler:^(UITextField* field) {
+          field.text = initial_text;
+          field.autocapitalizationType = UITextAutocapitalizationTypeWords;
+          field.autocorrectionType = UITextAutocorrectionTypeNo;
+          field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        }];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel"
+                                                  style:UIAlertActionStyleCancel
+                                                handler:^(__unused UIAlertAction* action) {
+          handled = YES;
+          cancelled = YES;
+          dispatch_semaphore_signal(semaphore);
+        }]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Continue"
+                                                  style:UIAlertActionStyleDefault
+                                                handler:^(__unused UIAlertAction* action) {
+          NSString* value = alert.textFields.firstObject.text ?: @"";
+          if (max_length > 0 && value.length > max_length) {
+            value = [value substringToIndex:max_length];
+          }
+          entered_text = [value copy];
+          handled = YES;
+          cancelled = NO;
+          dispatch_semaphore_signal(semaphore);
+        }]];
+        [presenter presentViewController:alert animated:YES completion:^{
+          [alert.textFields.firstObject becomeFirstResponder];
+        }];
+      });
+      dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+#if !OS_OBJECT_USE_OBJC
+      dispatch_release(semaphore);
+#endif
+      if (text_out) {
+        *text_out = entered_text ? std::string([entered_text UTF8String] ?: "") : "";
+      }
+      if (cancelled_out) *cancelled_out = cancelled ? true : false;
+      [entered_text release];
+      return handled ? true : false;
+    });
     return host;
   } catch (...) {
     context->set_touch_runtime_model(nullptr);
@@ -62,6 +130,7 @@ extern "C" void xe_texel_touch_host_detach(
     return;
   }
   auto* host = static_cast<TexelTouchHost*>(opaque_host);
+  if (context) context->set_keyboard_prompt_callback({});
   if ([NSThread isMainThread]) {
     [host->overlay setGameplayOverlayVisible:NO animated:NO];
     [host->overlay removeFromSuperview];
