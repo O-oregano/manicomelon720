@@ -38,6 +38,10 @@ xe_texel_result xe_texel_session_initialize(
     xe_texel_session* session, uint8_t use_interpreter);
 
 // Launch an Xbox title from a path in Texel's accessible storage.
+// Forward a UIKit layout change (rotation / resize) to XeniOS' iOSWindow.
+// Call on the UIKit main thread while the view is attached.
+xe_texel_result xe_texel_session_layout_changed(xe_texel_session* session);
+
 xe_texel_result xe_texel_session_launch_path(
     xe_texel_session* session, const char* game_path);
 
