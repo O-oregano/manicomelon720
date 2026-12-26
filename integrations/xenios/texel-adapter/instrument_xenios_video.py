@@ -780,7 +780,22 @@ if "#include <atomic>" not in sdl_text:
     )
 sdl_decl = 'extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);\n'
 if sdl_decl not in sdl_text:
-    include_anchor = '#include "xenia/ui/window.h"\n'
+    # SDL3 declares SDL_SetMainReady in SDL_main.h, not SDL.h. Keep
+# SDL_MAIN_HANDLED defined because Texel owns the UIKit entry point and this
+# translation unit must not rewrite any host main symbol.
+sdl_main_header = """#ifndef SDL_MAIN_HANDLED
+#define SDL_MAIN_HANDLED
+#endif
+#include <SDL3/SDL_main.h>
+"""
+if "#include <SDL3/SDL_main.h>" not in sdl_text:
+    sdl_text = sdl_text.replace(
+        '#include "xenia/ui/window.h"\n',
+        sdl_main_header + '#include "xenia/ui/window.h"\n',
+        1
+    )
+
+include_anchor = '#include "xenia/ui/window.h"\n'
     if sdl_text.count(include_anchor) != 1:
         raise SystemExit("Could not locate SDL input diagnostic declaration point")
     sdl_text = sdl_text.replace(
