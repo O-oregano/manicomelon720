@@ -48,6 +48,10 @@ xe_texel_result xe_texel_session_detach_ios_view(xe_texel_session* session);
 
 void xe_texel_session_destroy(xe_texel_session* session);
 
+// Returns whether XeniOS has an installed XeFu launcher for original Xbox games.
+// Call after XeniOS has initialized its storage/configuration.
+uint8_t xe_texel_xefu_is_ready(void);
+
 typedef void (*xe_texel_zar_progress_callback)(
     uint64_t bytes_written, uint64_t total_bytes, uint32_t files_written,
     const char* current_path, uint8_t finalizing, void* context);
