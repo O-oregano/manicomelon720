@@ -1,11 +1,13 @@
 #include "xe_texel_host.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <cstring>
 #include <memory>
 #include <new>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "xenia/apu/phase/phase_audio_system.h"
