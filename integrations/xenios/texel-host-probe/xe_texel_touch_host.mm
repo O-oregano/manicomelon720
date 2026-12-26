@@ -4,6 +4,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <vector>
 
 #include "xenia/hid/touch/touch_layout_ios.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
@@ -21,6 +22,10 @@ extern "C" bool xe_texel_touch_host_prompt_text(
     void* opaque_host, const char* title, const char* description,
     const char* default_text, size_t max_length, std::string* text_out,
     bool* cancelled_out);
+extern "C" bool xe_texel_touch_host_prompt_message_box(
+    void* opaque_host, const char* title, const char* message,
+    const std::vector<std::string>& buttons, uint32_t default_button,
+    uint32_t* selected_button_out);
 
 extern "C" void* xe_texel_touch_host_attach(
     xe::ui::IOSWindowedAppContext* context, void* metal_view,
@@ -63,6 +68,14 @@ extern "C" void* xe_texel_touch_host_attach(
       return xe_texel_touch_host_prompt_text(
           host, title.c_str(), description.c_str(), default_text.c_str(),
           max_length, text_out, cancelled_out);
+    });
+    context->set_message_box_prompt_callback([host](
+        const std::string& title, const std::string& message,
+        const std::vector<std::string>& buttons, uint32_t default_button,
+        uint32_t* selected_button_out) {
+      return xe_texel_touch_host_prompt_message_box(
+          host, title.c_str(), message.c_str(), buttons, default_button,
+          selected_button_out);
     });
     return host;
   } catch (...) {
@@ -148,6 +161,56 @@ extern "C" bool xe_texel_touch_host_prompt_text(
   return handled ? true : false;
 }
 
+extern "C" bool xe_texel_touch_host_prompt_message_box(
+    void* opaque_host, const char* title, const char* message,
+    const std::vector<std::string>& buttons, uint32_t default_button,
+    uint32_t* selected_button_out) {
+  auto* host = static_cast<TexelTouchHost*>(opaque_host);
+  if (!host || !host->view_controller || [NSThread isMainThread]) {
+    return false;
+  }
+  __block BOOL completed = NO;
+  __block uint32_t selected = default_button;
+  dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+  NSString* title_text = [[NSString alloc] initWithUTF8String:title ? title : ""];
+  NSString* message_text = [[NSString alloc] initWithUTF8String:message ? message : ""];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    @autoreleasepool {
+      UIViewController* presenter = host->view_controller;
+      while (presenter.presentedViewController) {
+        presenter = presenter.presentedViewController;
+      }
+      UIAlertController* alert =
+          [UIAlertController alertControllerWithTitle:title_text ?: @""
+                                              message:message_text ?: @""
+                                       preferredStyle:UIAlertControllerStyleAlert];
+      const size_t count = buttons.empty() ? 1 : buttons.size();
+      for (size_t index = 0; index < count; ++index) {
+        const std::string label = buttons.empty() ? "OK" : buttons[index];
+        NSString* button_title = [NSString stringWithUTF8String:label.c_str()] ?: @"OK";
+        UIAlertActionStyle style =
+            index == default_button ? UIAlertActionStyleDefault : UIAlertActionStyleDefault;
+        [alert addAction:[UIAlertAction actionWithTitle:button_title
+                                                  style:style
+                                                handler:^(__unused UIAlertAction* action) {
+          selected = static_cast<uint32_t>(index);
+          completed = YES;
+          dispatch_semaphore_signal(semaphore);
+        }]];
+      }
+      [presenter presentViewController:alert animated:YES completion:nil];
+    }
+  });
+  dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+#if !OS_OBJECT_USE_OBJC
+  dispatch_release(semaphore);
+#endif
+  if (selected_button_out) *selected_button_out = selected;
+  [title_text release];
+  [message_text release];
+  return completed ? true : false;
+}
+
 extern "C" void xe_texel_touch_host_detach(
     void* opaque_host, xe::ui::IOSWindowedAppContext* context) {
   if (!opaque_host) {
@@ -155,7 +218,10 @@ extern "C" void xe_texel_touch_host_detach(
     return;
   }
   auto* host = static_cast<TexelTouchHost*>(opaque_host);
-  if (context) context->set_keyboard_prompt_callback({});
+  if (context) {
+    context->set_keyboard_prompt_callback({});
+    context->set_message_box_prompt_callback({});
+  }
   if ([NSThread isMainThread]) {
     [host->overlay setGameplayOverlayVisible:NO animated:NO];
     [host->overlay removeFromSuperview];
