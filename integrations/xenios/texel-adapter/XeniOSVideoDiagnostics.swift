@@ -172,8 +172,7 @@ final class XeniOSControllerDiagnostics: NSObject {
                 "up=\(pressed(profile.dpad.up))",
                 "down=\(pressed(profile.dpad.down))",
                 "left=\(pressed(profile.dpad.left))",
-                "right=\(pressed(profile.dpad.right))",
-                "menu=\(pressed(profile.buttonMenu))"
+                "right=\(pressed(profile.dpad.right))"
             ].joined(separator: " ")
         }
         if let profile = controller.microGamepad {
