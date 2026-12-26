@@ -182,6 +182,10 @@ final class TexelLinkedFolderStore: @unchecked Sendable {
     /// launch formats are returned; content packages are not misidentified as games.
     func scan(_ record: TexelLinkedFolder) throws -> [TexelLinkedGameCandidate] {
         let folderURL = try resolve(record)
+        // XeFu system files are dependencies, not library games.
+        if folderURL.lastPathComponent.lowercased() == "compatibility" {
+            return []
+        }
         let didStartAccess = folderURL.startAccessingSecurityScopedResource()
         defer {
             if didStartAccess {
@@ -205,6 +209,10 @@ final class TexelLinkedFolderStore: @unchecked Sendable {
         var seen = Set<String>()
 
         for case let url as URL in enumerator {
+            if url.lastPathComponent.lowercased() == "compatibility" {
+                enumerator.skipDescendants()
+                continue
+            }
             let values: URLResourceValues
             do {
                 values = try url.resourceValues(forKeys: [.isRegularFileKey, .isHiddenKey])
@@ -227,6 +235,10 @@ final class TexelLinkedFolderStore: @unchecked Sendable {
                     kind: .xbox360ZAR
                 )
             case "xex":
+                let lowerName = url.lastPathComponent.lowercased()
+                guard lowerName != "xbox.xex",
+                      !lowerName.hasPrefix("xefu"),
+                      !lowerName.hasPrefix("config_loader") else { continue }
                 candidate = TexelLinkedGameCandidate(
                     url: url, displayName: url.deletingPathExtension().lastPathComponent,
                     kind: .xbox360Extracted
