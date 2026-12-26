@@ -35,6 +35,15 @@ extern "C" bool xe_texel_touch_host_prompt_text(
     const char* default_text, size_t max_length, std::string* text_out,
     bool* cancelled_out);
 
+struct xe_texel_session {
+  // UIKit's touch model and overlay outlive the input driver and emulator.
+  xe::ui::IOSWindowedAppContext ios_context;
+  void* touch_host = nullptr;
+  std::unique_ptr<xe::ui::Window> display_window;
+  std::unique_ptr<xe::Emulator> emulator;
+  bool initialized = false;
+};
+
 static xe::kernel::xam::ProfileManager* xe_texel_get_profile_manager(
     xe_texel_session* session) {
   if (!session || !session->emulator || !session->emulator->kernel_state() ||
@@ -196,15 +205,6 @@ static bool xe_texel_install_profile_callbacks(xe_texel_session* session) {
       "Connected persistent local profile manager and sign-in callbacks");
   return true;
 }
-
-struct xe_texel_session {
-  // UIKit's touch model and overlay outlive the input driver and emulator.
-  xe::ui::IOSWindowedAppContext ios_context;
-  void* touch_host = nullptr;
-  std::unique_ptr<xe::ui::Window> display_window;
-  std::unique_ptr<xe::Emulator> emulator;
-  bool initialized = false;
-};
 
 extern "C" uint32_t xe_texel_abi_version(void) { return 3; }
 
