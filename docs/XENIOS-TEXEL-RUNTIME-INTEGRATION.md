@@ -26,6 +26,29 @@ A green run proves that:
 
 It does **not** prove that the XeniOS emulator initializes, that a game launches, or that Metal video, PHASE audio, controller input, JIT, suspend/resume, or storage work on-device.
 
+## On-device controller route diagnostics
+
+The XeniOS player shares `XeniOS-video-diagnostics.log` through its
+**Compartir diagnóstico** button. The log records iOS GameController profile
+states (`gamecontroller_profile_state`), touch events and resolved XInput
+(`touch_began`, `touch_resolved_state`, `touch_hid_poll`), SDL discovery and
+button/axis/XInput events (`bluetooth_*`), and host lifecycle stages (`xenios_*`).
+The Swift monitor samples profile values without replacing GameController's
+`valueChangedHandler`.
+
+Compare the first and last markers to locate the boundary that did not complete.
+For example, `bluetooth_sdl_setup_wait_begin` without
+`bluetooth_sdl_setup_wait_return` means the caller is still waiting for SDL's
+worker; `bluetooth_sdl_dispatch_sync_begin` without the callback/return markers
+narrows the wait to its main-thread Gamepad dispatch. A log shows the last
+completed stage, not a thread stack, so it narrows the cause rather than proving
+the exact blocked instruction.
+
+This run-94 baseline does not include the later native Apple-to-XInput driver,
+so `native_xinput_state` is not expected. An Azahar/3DS title can check iOS and
+that core's controller path, but only an XeniOS title can validate XeniOS' own
+controller bridge.
+
 ## Next runtime gates
 
 1. Add a Texel-owned player/session entry point that creates `XeniOSSurfaceView`, waits for it to enter a window, attaches the host view/controller, initializes the engine, and launches a user-selected game URL.

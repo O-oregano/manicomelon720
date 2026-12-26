@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <memory>
 #include <new>
+#include <string>
 #include <vector>
 
 #include "xenia/apu/phase/phase_audio_system.h"
@@ -13,6 +14,9 @@
 #include "xenia/hid/touch/touch_hid_ios.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
 #include "xenia/ui/window.h"
+
+extern "C" void TexelIOSWindowDiagnosticCString(const char* event,
+                                                 const char* detail);
 
 DEFINE_path(storage_root, "", "Root storage path for XeniOS host services", "Storage");
 DEFINE_transient_bool(portable, false, "Use portable storage paths", "General");
@@ -67,12 +71,16 @@ extern "C" xe_texel_result xe_texel_session_attach_ios_view(
     return XE_TEXEL_INVALID_STATE;
   }
   try {
+    TexelIOSWindowDiagnosticCString("xenios_view_attach_begin",
+                                     "Attaching Texel-owned iOS view");
     session->ios_context.set_metal_view(static_cast<UIView*>(metal_view));
     session->ios_context.set_view_controller(
         static_cast<UIViewController*>(view_controller));
     session->touch_host = xe_texel_touch_host_attach(
         &session->ios_context, metal_view, view_controller);
     if (!session->touch_host) {
+      TexelIOSWindowDiagnosticCString("xenios_touch_host_attach_failed",
+                                       "Touch host attach returned null");
       session->ios_context.set_metal_view(nullptr);
       session->ios_context.set_view_controller(nullptr);
       return XE_TEXEL_HOST_VIEW_FAILED;
@@ -81,6 +89,8 @@ extern "C" xe_texel_result xe_texel_session_attach_ios_view(
         xe::ui::Window::Create(session->ios_context, "Texel XeniOS", 1280, 720);
     if (!session->display_window || !session->display_window->Open() ||
         session->display_window->phase() != xe::ui::Window::Phase::kOpen) {
+      TexelIOSWindowDiagnosticCString("xenios_window_open_failed",
+                                       "iOS window did not reach the open phase");
       session->display_window.reset();
       xe_texel_touch_host_detach(session->touch_host, &session->ios_context);
       session->touch_host = nullptr;
@@ -88,8 +98,12 @@ extern "C" xe_texel_result xe_texel_session_attach_ios_view(
       session->ios_context.set_view_controller(nullptr);
       return XE_TEXEL_HOST_VIEW_FAILED;
     }
+    TexelIOSWindowDiagnosticCString("xenios_view_attach_complete",
+                                     "iOS window opened");
     return XE_TEXEL_OK;
   } catch (const std::bad_alloc&) {
+    TexelIOSWindowDiagnosticCString("xenios_view_attach_allocation_exception",
+                                     "Allocation failed during view attach");
     session->display_window.reset();
     if (session->touch_host) {
       xe_texel_touch_host_detach(session->touch_host, &session->ios_context);
@@ -99,6 +113,8 @@ extern "C" xe_texel_result xe_texel_session_attach_ios_view(
     session->ios_context.set_view_controller(nullptr);
     return XE_TEXEL_ALLOCATION_FAILED;
   } catch (...) {
+    TexelIOSWindowDiagnosticCString("xenios_view_attach_exception",
+                                     "Unknown exception during view attach");
     session->display_window.reset();
     if (session->touch_host) {
       xe_texel_touch_host_detach(session->touch_host, &session->ios_context);
@@ -122,6 +138,8 @@ extern "C" xe_texel_result xe_texel_session_initialize(
   }
 
   try {
+    TexelIOSWindowDiagnosticCString("xenios_emulator_setup_begin",
+                                     "Emulator::Setup entered");
     const xe::X_STATUS setup_status = session->emulator->Setup(
         session->display_window.get(), nullptr, true,
         [](xe::cpu::Processor* processor) {
@@ -133,20 +151,32 @@ extern "C" xe_texel_result xe_texel_session_initialize(
         [](xe::ui::Window* window) {
           std::vector<std::unique_ptr<xe::hid::InputDriver>> drivers;
           drivers.push_back(xe::hid::touch::Create(window, 0));
+          TexelIOSWindowDiagnosticCString("xenios_touch_input_driver_created",
+                                           "Registered iOS touch composite driver");
           return drivers;
         },
         use_interpreter != 0);
     if (XFAILED(setup_status)) {
+      TexelIOSWindowDiagnosticCString("xenios_emulator_setup_failed",
+                                       "Emulator::Setup returned failure");
       session->emulator->Shutdown();
       return XE_TEXEL_INIT_FAILED;
     }
+    TexelIOSWindowDiagnosticCString("xenios_emulator_setup_complete",
+                                     "Emulator::Setup returned success");
 
     session->emulator->MountStandardDrives();
+    TexelIOSWindowDiagnosticCString("xenios_subsystems_setup_begin",
+                                     "Emulator::SetupSubsystems entered");
     const xe::X_STATUS subsystem_status = session->emulator->SetupSubsystems();
     if (XFAILED(subsystem_status)) {
+      TexelIOSWindowDiagnosticCString("xenios_subsystems_setup_failed",
+                                       "SetupSubsystems returned failure");
       session->emulator->Shutdown();
       return XE_TEXEL_SUBSYSTEM_INIT_FAILED;
     }
+    TexelIOSWindowDiagnosticCString("xenios_subsystems_setup_complete",
+                                     "SetupSubsystems returned success");
 
     // Emulator::SetupSubsystems creates the graphics presenter, but unlike
     // XeniOS' native iOS launcher this standalone host bridge must explicitly
@@ -155,9 +185,13 @@ extern "C" xe_texel_result xe_texel_session_initialize(
     auto* graphics_system = session->emulator->graphics_system();
     auto* presenter = graphics_system ? graphics_system->presenter() : nullptr;
     if (!presenter) {
+      TexelIOSWindowDiagnosticCString("xenios_presenter_missing",
+                                       "Graphics system returned no presenter");
       session->emulator->Shutdown();
       return XE_TEXEL_SUBSYSTEM_INIT_FAILED;
     }
+    TexelIOSWindowDiagnosticCString("xenios_presenter_attach_begin",
+                                     "Attaching presenter synchronously to iOS window");
     const bool presenter_attached =
         session->ios_context.CallInUIThreadSynchronous([session, presenter]() {
           if (session->display_window) {
@@ -165,16 +199,26 @@ extern "C" xe_texel_result xe_texel_session_initialize(
           }
         });
     if (!presenter_attached) {
+      TexelIOSWindowDiagnosticCString("xenios_presenter_attach_failed",
+                                       "UI-thread presenter attachment failed");
       session->emulator->Shutdown();
       return XE_TEXEL_SUBSYSTEM_INIT_FAILED;
     }
+    TexelIOSWindowDiagnosticCString("xenios_presenter_attach_complete",
+                                     "Presenter attached to iOS window");
 
     session->initialized = true;
+    TexelIOSWindowDiagnosticCString("xenios_initialize_complete",
+                                     "XeniOS initialization returned success");
     return XE_TEXEL_OK;
   } catch (const std::bad_alloc&) {
+    TexelIOSWindowDiagnosticCString("xenios_initialize_allocation_exception",
+                                     "Allocation failed during initialization");
     session->emulator->Shutdown();
     return XE_TEXEL_ALLOCATION_FAILED;
   } catch (...) {
+    TexelIOSWindowDiagnosticCString("xenios_initialize_exception",
+                                     "Unknown exception during initialization");
     session->emulator->Shutdown();
     return XE_TEXEL_SUBSYSTEM_INIT_FAILED;
   }
@@ -189,10 +233,19 @@ extern "C" xe_texel_result xe_texel_session_launch_path(
     return XE_TEXEL_INVALID_STATE;
   }
   try {
-    return XSUCCEEDED(session->emulator->LaunchPath(game_path))
+    TexelIOSWindowDiagnosticCString("xenios_launch_path_begin",
+                                     "Emulator::LaunchPath entered");
+    const xe::X_STATUS status = session->emulator->LaunchPath(game_path);
+    TexelIOSWindowDiagnosticCString(
+        XSUCCEEDED(status) ? "xenios_launch_path_accepted"
+                           : "xenios_launch_path_failed",
+        ("LaunchPath status=" + std::to_string(static_cast<int>(status))).c_str());
+    return XSUCCEEDED(status)
                ? XE_TEXEL_OK
                : XE_TEXEL_LAUNCH_FAILED;
   } catch (...) {
+    TexelIOSWindowDiagnosticCString("xenios_launch_path_exception",
+                                     "Unknown exception during LaunchPath");
     return XE_TEXEL_LAUNCH_FAILED;
   }
 }

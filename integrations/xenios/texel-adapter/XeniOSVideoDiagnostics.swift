@@ -45,6 +45,8 @@ final class XeniOSControllerDiagnostics: NSObject {
     static let shared = XeniOSControllerDiagnostics()
 
     private var isMonitoring = false
+    private var inputPollingTask: Task<Void, Never>?
+    private var lastInputStates: [ObjectIdentifier: String] = [:]
 
     func startMonitoring() {
         guard !isMonitoring else { return }
@@ -70,6 +72,22 @@ final class XeniOSControllerDiagnostics: NSObject {
         for controller in controllers {
             record(controller, event: "gamecontroller_initial_device")
         }
+
+        inputPollingTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.sampleControllerInputs()
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+
+    func stopMonitoring() {
+        guard isMonitoring else { return }
+        isMonitoring = false
+        inputPollingTask?.cancel()
+        inputPollingTask = nil
+        lastInputStates.removeAll()
+        NotificationCenter.default.removeObserver(self)
     }
 
     @objc private func controllerDidConnect(_ notification: Notification) {
@@ -101,26 +119,82 @@ final class XeniOSControllerDiagnostics: NSObject {
             "micro_gamepad=\(controller.microGamepad != nil)"
         ].joined(separator: " ")
         XeniOSVideoDiagnostics.append("\(event) \(detail)")
+    }
 
-        let controllerName = controller.vendorName ?? "unknown"
-        if let profile = controller.extendedGamepad {
-            profile.valueChangedHandler = { [controllerName] _, element in
-                XeniOSVideoDiagnostics.append(
-                    "gamecontroller_input name=\(controllerName) element_type=\(String(describing: type(of: element))) analog=\(element.isAnalog)"
-                )
-            }
-        } else if let profile = controller.gamepad {
-            profile.valueChangedHandler = { [controllerName] _, element in
-                XeniOSVideoDiagnostics.append(
-                    "gamecontroller_input name=\(controllerName) element_type=\(String(describing: type(of: element))) analog=\(element.isAnalog)"
-                )
-            }
-        } else if let profile = controller.microGamepad {
-            profile.valueChangedHandler = { [controllerName] _, element in
-                XeniOSVideoDiagnostics.append(
-                    "gamecontroller_input name=\(controllerName) element_type=\(String(describing: type(of: element))) analog=\(element.isAnalog)"
-                )
-            }
+    private func sampleControllerInputs() {
+        let controllers = GCController.controllers()
+        let connectedIDs = Set(controllers.map { ObjectIdentifier($0) })
+        lastInputStates = lastInputStates.filter { connectedIDs.contains($0.key) }
+
+        for controller in controllers {
+            let state = inputState(for: controller)
+            let identifier = ObjectIdentifier(controller)
+            guard lastInputStates[identifier] != state else { continue }
+            lastInputStates[identifier] = state
+            let name = controller.vendorName ?? "unknown"
+            XeniOSVideoDiagnostics.append(
+                "gamecontroller_profile_state name=\(name) \(state)"
+            )
         }
+    }
+
+    private func inputState(for controller: GCController) -> String {
+        if let profile = controller.extendedGamepad {
+            return [
+                "profile=extended",
+                "a=\(pressed(profile.buttonA))",
+                "b=\(pressed(profile.buttonB))",
+                "x=\(pressed(profile.buttonX))",
+                "y=\(pressed(profile.buttonY))",
+                "up=\(pressed(profile.dpad.up))",
+                "down=\(pressed(profile.dpad.down))",
+                "left=\(pressed(profile.dpad.left))",
+                "right=\(pressed(profile.dpad.right))",
+                "menu=\(pressed(profile.buttonMenu))",
+                "options=\(pressed(profile.buttonOptions))",
+                "lb=\(pressed(profile.leftShoulder))",
+                "rb=\(pressed(profile.rightShoulder))",
+                "lt=\(axis(profile.leftTrigger.value))",
+                "rt=\(axis(profile.rightTrigger.value))",
+                "lx=\(axis(profile.leftThumbstick.xAxis.value))",
+                "ly=\(axis(profile.leftThumbstick.yAxis.value))",
+                "rx=\(axis(profile.rightThumbstick.xAxis.value))",
+                "ry=\(axis(profile.rightThumbstick.yAxis.value))"
+            ].joined(separator: " ")
+        }
+        if let profile = controller.gamepad {
+            return [
+                "profile=standard",
+                "a=\(pressed(profile.buttonA))",
+                "b=\(pressed(profile.buttonB))",
+                "x=\(pressed(profile.buttonX))",
+                "y=\(pressed(profile.buttonY))",
+                "up=\(pressed(profile.dpad.up))",
+                "down=\(pressed(profile.dpad.down))",
+                "left=\(pressed(profile.dpad.left))",
+                "right=\(pressed(profile.dpad.right))",
+                "menu=\(pressed(profile.buttonMenu))"
+            ].joined(separator: " ")
+        }
+        if let profile = controller.microGamepad {
+            return [
+                "profile=micro",
+                "a=\(pressed(profile.buttonA))",
+                "x=\(pressed(profile.buttonX))",
+                "up=\(pressed(profile.dpad.up))",
+                "down=\(pressed(profile.dpad.down))",
+                "left=\(pressed(profile.dpad.left))",
+                "right=\(pressed(profile.dpad.right))"
+            ].joined(separator: " ")
+        }
+        return "profile=none"
+    }
+
+    private func pressed(_ button: GCControllerButtonInput?) -> Int {
+        button?.isPressed == true ? 1 : 0
+    }
+
+    private func axis(_ value: Float) -> String {
+        String(format: "%.2f", value)
     }
 }

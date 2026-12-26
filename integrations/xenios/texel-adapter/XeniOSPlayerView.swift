@@ -37,13 +37,14 @@ struct XeniOSPlayerView: View {
         }
         .overlay(alignment: .topTrailing) {
             ShareLink(item: XeniOSVideoDiagnostics.fileURL) {
-                Label("Exportar diagnóstico", systemImage: "square.and.arrow.up")
+                Label("Compartir diagnóstico", systemImage: "square.and.arrow.up")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 9)
                     .background(.black.opacity(0.72), in: Capsule())
             }
+            .accessibilityLabel("Compartir diagnóstico de XeniOS y controles")
             .padding(.top, 12)
             .padding(.trailing, 14)
         }
@@ -145,6 +146,7 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
 
         func stop() {
             XeniOSVideoDiagnostics.append("Swift: player stop requested")
+            XeniOSControllerDiagnostics.shared.stopMonitoring()
             guard let core else { return }
             try? core.stop()
             core.destroy()
