@@ -798,20 +798,16 @@ if sdl_decl not in sdl_text:
 
 # The native Texel UIKit app does not enter through SDL_main.h. SDL3
 # keeps SDL_MainIsReady false on iOS unless the host calls SDL_SetMainReady.
-# Mark it ready on the UIKit main thread before SDLInputDriver starts its
-# background event thread and calls SDL_InitSubSystem(SDL_INIT_EVENTS).
+# SDL_SetMainReady only needs to run before SDL_InitSubSystem; call it directly
+# here before the SDL worker starts, avoiding a synchronous hop to UIKit's
+# main queue that could deadlock while the host is waiting for Setup().
 setup_anchor = """X_STATUS SDLInputDriver::Setup() {
   std::promise<X_STATUS> init_promise;"""
 setup_replacement = """X_STATUS SDLInputDriver::Setup() {
 #if XE_PLATFORM_IOS
-  auto mark_sdl_main_ready = [](void*) { SDL_SetMainReady(); };
-  if (pthread_main_np()) {
-    mark_sdl_main_ready(nullptr);
-  } else {
-    dispatch_sync_f(dispatch_get_main_queue(), nullptr, mark_sdl_main_ready);
-  }
+  SDL_SetMainReady();
   TexelIOSWindowDiagnosticCString("bluetooth_sdl_main_ready",
-      "SDL_SetMainReady called on UIKit main thread");
+      "SDL_SetMainReady called before SDL input worker initialization");
 #endif
   std::promise<X_STATUS> init_promise;"""
 if sdl_text.count(setup_anchor) != 1:
