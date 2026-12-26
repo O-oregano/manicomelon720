@@ -13,6 +13,7 @@ on:
       - feature/xenios-video-diagnostics
       - feature/xenios-controller-os-diagnostics
       - feature/xenios-profile-keyboard-bridge
+      - feature/link-folder-from-117
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
