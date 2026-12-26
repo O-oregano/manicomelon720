@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <memory>
 #include <new>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,9 @@
 #include "xenia/gpu/metal/metal_graphics_system.h"
 #include "xenia/hid/input_driver.h"
 #include "xenia/hid/touch/touch_hid_ios.h"
+#include "xenia/kernel/kernel_state.h"
+#include "xenia/kernel/xam/profile_manager.h"
+#include "xenia/kernel/xam/xam_state.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
 #include "xenia/ui/window.h"
 
@@ -26,6 +30,172 @@ extern "C" void* xe_texel_touch_host_attach(
     void* view_controller);
 extern "C" void xe_texel_touch_host_detach(
     void* touch_host, xe::ui::IOSWindowedAppContext* context);
+extern "C" bool xe_texel_touch_host_prompt_text(
+    void* touch_host, const char* title, const char* description,
+    const char* default_text, size_t max_length, std::string* text_out,
+    bool* cancelled_out);
+
+static xe::kernel::xam::ProfileManager* xe_texel_get_profile_manager(
+    xe_texel_session* session) {
+  if (!session || !session->emulator || !session->emulator->kernel_state() ||
+      !session->emulator->kernel_state()->xam_state()) {
+    return nullptr;
+  }
+  return session->emulator->kernel_state()->xam_state()->profile_manager();
+}
+
+static uint64_t xe_texel_create_local_profile(
+    xe::kernel::xam::ProfileManager* manager, const std::string& gamertag) {
+  if (!manager || !xe::kernel::xam::ProfileManager::IsGamertagValid(gamertag)) {
+    return 0;
+  }
+  std::set<uint64_t> existing;
+  for (const auto& [xuid, account] : *manager->GetAccounts()) {
+    existing.insert(xuid);
+  }
+  if (!manager->CreateProfile(gamertag, false)) {
+    return 0;
+  }
+  for (const auto& [xuid, account] : *manager->GetAccounts()) {
+    if (!existing.contains(xuid)) {
+      return xuid;
+    }
+  }
+  return 0;
+}
+
+static bool xe_texel_install_profile_callbacks(xe_texel_session* session) {
+  auto* manager = xe_texel_get_profile_manager(session);
+  if (!manager) {
+    TexelIOSWindowDiagnosticCString(
+        "xenios_profile_manager_missing",
+        "XAM ProfileManager is unavailable after subsystem setup");
+    return false;
+  }
+
+  auto& context = session->ios_context;
+  context.set_profiles_list_callback([session]() {
+    std::vector<xe::ui::IOSProfileSummary> profiles;
+    auto* profiles_manager = xe_texel_get_profile_manager(session);
+    if (!profiles_manager) {
+      return profiles;
+    }
+    const auto* accounts = profiles_manager->GetAccounts();
+    profiles.reserve(accounts->size());
+    for (const auto& [xuid, account] : *accounts) {
+      xe::ui::IOSProfileSummary summary;
+      summary.xuid = xuid;
+      summary.gamertag = account.GetGamertagString();
+      const uint8_t slot = profiles_manager->GetUserIndexAssignedToProfile(xuid);
+      summary.signed_in = slot < XUserMaxUserCount;
+      summary.signed_in_slot = slot;
+      summary.picture = profiles_manager->GetAccountIcon(xuid);
+      profiles.push_back(std::move(summary));
+    }
+    return profiles;
+  });
+
+  context.set_profile_create_callback([session](const std::string& gamertag) {
+    return xe_texel_create_local_profile(
+        xe_texel_get_profile_manager(session), gamertag);
+  });
+
+  context.set_profile_sign_in_callback([session](uint64_t xuid, uint32_t user_index) {
+    auto* profiles = xe_texel_get_profile_manager(session);
+    if (!profiles || !profiles->GetAccount(xuid)) {
+      return false;
+    }
+    if (user_index == xe::ui::IOSWindowedAppContext::kSignInFromMenu) {
+      for (uint8_t slot = 0; slot < XUserMaxUserCount; ++slot) {
+        if (profiles->GetProfile(slot)) {
+          profiles->Logout(slot, false);
+        }
+      }
+      profiles->Login(xuid, 0, true);
+      return profiles->GetProfile(uint8_t(0)) != nullptr;
+    }
+    const uint8_t slot = user_index < XUserMaxUserCount
+                             ? static_cast<uint8_t>(user_index)
+                             : uint8_t(0);
+    profiles->Login(xuid, slot, true);
+    return profiles->GetProfile(slot) != nullptr;
+  });
+
+  context.set_profile_delete_callback([session](uint64_t xuid) {
+    auto* profiles = xe_texel_get_profile_manager(session);
+    if (!profiles || (session->emulator && session->emulator->is_title_open()) ||
+        !profiles->GetAccount(xuid)) {
+      return false;
+    }
+    return profiles->DeleteProfile(xuid);
+  });
+  context.set_title_open_callback([session]() {
+    return session->emulator && session->emulator->is_title_open();
+  });
+
+  context.set_signin_ui_prompt_callback([session](uint32_t user_index,
+                                                   uint32_t users_needed) {
+    (void)users_needed;
+    auto* profiles = xe_texel_get_profile_manager(session);
+    if (!profiles || !session->touch_host) {
+      return false;
+    }
+    const uint8_t slot = user_index < XUserMaxUserCount
+                             ? static_cast<uint8_t>(user_index)
+                             : uint8_t(0);
+    if (profiles->GetProfile(slot)) {
+      return true;
+    }
+
+    uint64_t selected_xuid = 0;
+    const auto* accounts = profiles->GetAccounts();
+    if (accounts && !accounts->empty()) {
+      selected_xuid = accounts->begin()->first;
+    } else {
+      std::string gamertag;
+      bool cancelled = true;
+      if (!xe_texel_touch_host_prompt_text(
+              session->touch_host, "Create Xbox 360 profile",
+              "Enter a local gamertag for this game.", "Player", 15,
+              &gamertag, &cancelled) || cancelled ||
+          !xe::kernel::xam::ProfileManager::IsGamertagValid(gamertag)) {
+        TexelIOSWindowDiagnosticCString(
+            "xenios_profile_creation_cancelled",
+            "Local profile creation was cancelled or the gamertag was invalid");
+        return false;
+      }
+      selected_xuid = xe_texel_create_local_profile(profiles, gamertag);
+      if (!selected_xuid) {
+        TexelIOSWindowDiagnosticCString(
+            "xenios_profile_creation_failed",
+            "ProfileManager could not create the local profile");
+        return false;
+      }
+      TexelIOSWindowDiagnosticCString(
+          "xenios_profile_created",
+          "Created persistent local Xbox 360 profile");
+    }
+
+    profiles->Login(selected_xuid, slot, true);
+    const bool signed_in = profiles->GetProfile(slot) != nullptr;
+    TexelIOSWindowDiagnosticCString(
+        signed_in ? "xenios_profile_signed_in" : "xenios_profile_signin_failed",
+        signed_in ? "Local Xbox 360 profile signed in"
+                  : "ProfileManager did not sign in the selected profile");
+    return signed_in;
+  });
+
+  context.set_profile_services_prepare_callback([session]() {
+    if (xe_texel_get_profile_manager(session)) {
+      session->ios_context.SetProfileServicesReady(true);
+    }
+  });
+  context.SetProfileServicesReady(true);
+  TexelIOSWindowDiagnosticCString(
+      "xenios_profile_services_ready",
+      "Connected persistent local profile manager and sign-in callbacks");
+  return true;
+}
 
 struct xe_texel_session {
   // UIKit's touch model and overlay outlive the input driver and emulator.
@@ -177,6 +347,12 @@ extern "C" xe_texel_result xe_texel_session_initialize(
     }
     TexelIOSWindowDiagnosticCString("xenios_subsystems_setup_complete",
                                      "SetupSubsystems returned success");
+
+    if (!xe_texel_install_profile_callbacks(session)) {
+      TexelIOSWindowDiagnosticCString(
+          "xenios_profile_services_unavailable",
+          "XAM initialized, but local profile callbacks could not be installed");
+    }
 
     // Emulator::SetupSubsystems creates the graphics presenter, but unlike
     // XeniOS' native iOS launcher this standalone host bridge must explicitly
