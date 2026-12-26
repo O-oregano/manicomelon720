@@ -17,6 +17,7 @@
 #include "xenia/kernel/xam/profile_manager.h"
 #include "xenia/kernel/xam/xam_state.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
+#include "xenia/ui/ios/game/window_ios.h"
 #include "xenia/ui/window.h"
 
 extern "C" void TexelIOSWindowDiagnosticCString(const char* event,
@@ -268,8 +269,17 @@ extern "C" xe_texel_result xe_texel_session_attach_ios_view(
       session->ios_context.set_view_controller(nullptr);
       return XE_TEXEL_HOST_VIEW_FAILED;
     }
+    // Texel owns the UIViewController, so explicitly forward its layout changes
+    // (including device rotation) into XeniOS' native window sizing path.
+    session->ios_context.set_layout_changed_callback([session]() {
+      auto* ios_window =
+          dynamic_cast<xe::ui::iOSWindow*>(session->display_window.get());
+      if (ios_window) {
+        ios_window->HandleSizeChange();
+      }
+    });
     TexelIOSWindowDiagnosticCString("xenios_view_attach_complete",
-                                     "iOS window opened");
+                                     "iOS window opened; layout callback installed");
     return XE_TEXEL_OK;
   } catch (const std::bad_alloc&) {
     TexelIOSWindowDiagnosticCString("xenios_view_attach_allocation_exception",
@@ -400,6 +410,16 @@ extern "C" xe_texel_result xe_texel_session_initialize(
   }
 }
 
+// Called on the UIKit main thread whenever Texel's player view lays out.
+extern "C" xe_texel_result xe_texel_session_layout_changed(
+    xe_texel_session* session) {
+  if (!session || !session->display_window) {
+    return XE_TEXEL_INVALID_STATE;
+  }
+  session->ios_context.NotifyLayoutChanged();
+  return XE_TEXEL_OK;
+}
+
 extern "C" xe_texel_result xe_texel_session_launch_path(
     xe_texel_session* session, const char* game_path) {
   if (!session || !game_path || !game_path[0]) {
@@ -449,6 +469,7 @@ extern "C" xe_texel_result xe_texel_session_detach_ios_view(
     xe_texel_touch_host_detach(session->touch_host, &session->ios_context);
     session->touch_host = nullptr;
   }
+  session->ios_context.set_layout_changed_callback({});
   session->ios_context.set_metal_view(nullptr);
   session->ios_context.set_view_controller(nullptr);
   return XE_TEXEL_OK;
