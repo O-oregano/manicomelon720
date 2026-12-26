@@ -26,6 +26,25 @@ A green run proves that:
 
 It does **not** prove that the XeniOS emulator initializes, that a game launches, or that Metal video, PHASE audio, controller input, JIT, suspend/resume, or storage work on-device.
 
+## On-device startup diagnostics
+
+The integration build records XeniOS startup milestones in
+`XeniOS-video-diagnostics.log` and emits the same startup events through
+`NSLog` for device-console capture. The SDL path includes markers around the
+worker's initialization wait and its synchronous main-queue Gamepad callback;
+the C ABI bridge records emulator setup, subsystem setup, presenter attachment,
+and title launch.
+
+For the SDL startup path, a normal worker-thread sequence includes
+`bluetooth_sdl_setup_wait_begin`, `bluetooth_sdl_events_init_ok`,
+`bluetooth_sdl_gamepad_dispatch_sync_begin`,
+`bluetooth_sdl_gamepad_main_callback_enter`,
+`bluetooth_sdl_gamepad_dispatch_sync_return`,
+`bluetooth_sdl_gamepad_init_ok`, and `bluetooth_sdl_setup_wait_return`.
+If startup stops at the dispatch-begin marker, capture the device log and
+thread state before attributing the stall to a cause; a missing file marker
+alone is not conclusive.
+
 ## Next runtime gates
 
 1. Add a Texel-owned player/session entry point that creates `XeniOSSurfaceView`, waits for it to enter a window, attaches the host view/controller, initializes the engine, and launches a user-selected game URL.

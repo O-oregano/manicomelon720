@@ -376,6 +376,15 @@ extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* d
   NSString* message = detail ? [NSString stringWithUTF8String:detail] : @"";
   TexelIOSWindowDiagnostic(event, message);
 }
+
+extern "C" void TexelIOSStartupDiagnosticCString(const char* event, const char* detail) {
+  @autoreleasepool {
+    NSString* event_name = event ? [NSString stringWithUTF8String:event] : @"unknown";
+    NSString* message = detail ? [NSString stringWithUTF8String:detail] : @"";
+    TexelIOSWindowDiagnostic(event_name.UTF8String, message);
+    NSLog(@"XeniOS startup: %@ | %@", event_name, message);
+  }
+}
 '''
 if window_text.count(window_helper_anchor) != 1:
     raise SystemExit("Could not locate iOS window diagnostic helper insertion point")
@@ -779,6 +788,7 @@ if "#include <atomic>" not in sdl_text:
         1
     )
 sdl_decl = 'extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);\n'
+sdl_startup_decl = 'extern "C" void TexelIOSStartupDiagnosticCString(const char* event, const char* detail);\n'
 include_anchor = '#include "xenia/ui/window.h"\n'
 if sdl_text.count(include_anchor) != 1:
     raise SystemExit("Could not locate SDL input diagnostic declaration point")
@@ -795,6 +805,10 @@ if sdl_decl not in sdl_text:
     sdl_text = sdl_text.replace(
         include_anchor, include_anchor + sdl_decl, 1
     )
+if sdl_startup_decl not in sdl_text:
+    sdl_text = sdl_text.replace(
+        include_anchor, include_anchor + sdl_startup_decl, 1
+    )
 
 # The native Texel UIKit app does not enter through SDL_main.h. SDL3
 # keeps SDL_MainIsReady false on iOS unless the host calls SDL_SetMainReady.
@@ -806,13 +820,30 @@ setup_anchor = """X_STATUS SDLInputDriver::Setup() {
 setup_replacement = """X_STATUS SDLInputDriver::Setup() {
 #if XE_PLATFORM_IOS
   SDL_SetMainReady();
-  TexelIOSWindowDiagnosticCString("bluetooth_sdl_main_ready",
+  TexelIOSStartupDiagnosticCString("bluetooth_sdl_main_ready",
       "SDL_SetMainReady called before SDL input worker initialization");
 #endif
+  TexelIOSStartupDiagnosticCString("bluetooth_sdl_setup_begin",
+      "SDLInputDriver::Setup entered");
   std::promise<X_STATUS> init_promise;"""
 if sdl_text.count(setup_anchor) != 1:
     raise SystemExit("Could not uniquely locate SDLInputDriver::Setup for SDL3 main-thread readiness patch")
 sdl_text = sdl_text.replace(setup_anchor, setup_replacement, 1)
+
+wait_anchor = """  sdl_thread_ = std::thread(&SDLInputDriver::SDLEventThread, this,
+                            std::move(init_promise));
+  const X_STATUS result = init_future.get();"""
+wait_replacement = """  sdl_thread_ = std::thread(&SDLInputDriver::SDLEventThread, this,
+                            std::move(init_promise));
+  TexelIOSStartupDiagnosticCString("bluetooth_sdl_setup_wait_begin",
+      "SDL worker started; waiting for initialization result");
+  const X_STATUS result = init_future.get();
+  TexelIOSStartupDiagnosticCString("bluetooth_sdl_setup_wait_return",
+      ("SDL worker initialization status=" +
+       std::to_string(static_cast<int>(result))).c_str());"""
+if sdl_text.count(wait_anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDL initialization future wait")
+sdl_text = sdl_text.replace(wait_anchor, wait_replacement, 1)
 
 # Record SDL startup stages so a missing controller event can be distinguished
 # from SDL/GameController initialization failing before enumeration begins.
@@ -821,13 +852,54 @@ anchor = """  if (!xe::helper::sdl::SDLHelper::Prepare()) {
     return;
   }"""
 replacement = """  if (!xe::helper::sdl::SDLHelper::Prepare()) {
-    TexelIOSWindowDiagnosticCString("bluetooth_sdl_prepare_failed", SDL_GetError());
+    TexelIOSStartupDiagnosticCString("bluetooth_sdl_prepare_failed", SDL_GetError());
     init_result.set_value(X_STATUS_UNSUCCESSFUL);
     return;
   }
-  TexelIOSWindowDiagnosticCString("bluetooth_sdl_prepare_ok", "SDLHelper::Prepare succeeded");"""
+  TexelIOSStartupDiagnosticCString("bluetooth_sdl_prepare_ok", "SDLHelper::Prepare succeeded");"""
 if sdl_text.count(anchor) != 1:
     raise SystemExit("Could not uniquely locate SDL Prepare stage")
+sdl_text = sdl_text.replace(anchor, replacement, 1)
+
+anchor = """bool InitSDLGamepadOnMainThread() {
+  bool result;
+  auto init = [](void* context) {
+    *static_cast<bool*>(context) = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+  };
+  if (pthread_main_np()) {
+    init(&result);
+  } else {
+    dispatch_sync_f(dispatch_get_main_queue(), &result, init);
+  }
+  return result;
+}"""
+replacement = """bool InitSDLGamepadOnMainThread() {
+  bool result = false;
+  auto init = [](void* context) {
+    TexelIOSStartupDiagnosticCString("bluetooth_sdl_gamepad_main_callback_enter",
+        "SDL Gamepad initialization callback entered on main thread");
+    const bool initialized = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    *static_cast<bool*>(context) = initialized;
+    TexelIOSStartupDiagnosticCString(
+        initialized ? "bluetooth_sdl_gamepad_main_callback_ok"
+                    : "bluetooth_sdl_gamepad_main_callback_failed",
+        initialized ? "SDL_INIT_GAMEPAD returned success" : SDL_GetError());
+  };
+  if (pthread_main_np()) {
+    TexelIOSStartupDiagnosticCString("bluetooth_sdl_gamepad_main_inline",
+        "SDL Gamepad initialization already on main thread");
+    init(&result);
+  } else {
+    TexelIOSStartupDiagnosticCString("bluetooth_sdl_gamepad_dispatch_sync_begin",
+        "SDL worker dispatching Gamepad initialization synchronously to main");
+    dispatch_sync_f(dispatch_get_main_queue(), &result, init);
+    TexelIOSStartupDiagnosticCString("bluetooth_sdl_gamepad_dispatch_sync_return",
+        result ? "Main-thread Gamepad initialization completed" : SDL_GetError());
+  }
+  return result;
+}"""
+if sdl_text.count(anchor) != 1:
+    raise SystemExit("Could not uniquely locate SDL main-thread Gamepad initializer")
 sdl_text = sdl_text.replace(anchor, replacement, 1)
 
 anchor = """  if (!SDL_InitSubSystem(SDL_INIT_EVENTS)) {
@@ -836,12 +908,12 @@ anchor = """  if (!SDL_InitSubSystem(SDL_INIT_EVENTS)) {
   }
   sdl_events_initialized_ = true;"""
 replacement = """  if (!SDL_InitSubSystem(SDL_INIT_EVENTS)) {
-    TexelIOSWindowDiagnosticCString("bluetooth_sdl_events_init_failed", SDL_GetError());
+    TexelIOSStartupDiagnosticCString("bluetooth_sdl_events_init_failed", SDL_GetError());
     init_result.set_value(X_STATUS_UNSUCCESSFUL);
     return;
   }
   sdl_events_initialized_ = true;
-  TexelIOSWindowDiagnosticCString("bluetooth_sdl_events_init_ok", "SDL_INIT_EVENTS initialized");"""
+  TexelIOSStartupDiagnosticCString("bluetooth_sdl_events_init_ok", "SDL_INIT_EVENTS initialized");"""
 if sdl_text.count(anchor) != 1:
     raise SystemExit("Could not uniquely locate SDL events initialization")
 sdl_text = sdl_text.replace(anchor, replacement, 1)
@@ -850,7 +922,7 @@ anchor = """  sdl_gamepad_initialized_ = true;
 
   LoadGameControllerDB();"""
 replacement = """  sdl_gamepad_initialized_ = true;
-  TexelIOSWindowDiagnosticCString("bluetooth_sdl_gamepad_init_ok", "SDL_INIT_GAMEPAD initialized");
+  TexelIOSStartupDiagnosticCString("bluetooth_sdl_gamepad_init_ok", "SDL_INIT_GAMEPAD initialized");
 
   LoadGameControllerDB();
   int initial_joystick_count = 0;
@@ -861,7 +933,7 @@ replacement = """  sdl_gamepad_initialized_ = true;
   SDL_free(initial_gamepads);
   std::string initial_devices = "joysticks=" + std::to_string(initial_joystick_count) +
       " gamepads=" + std::to_string(initial_gamepad_count);
-  TexelIOSWindowDiagnosticCString("bluetooth_sdl_initial_enumeration", initial_devices.c_str());"""
+  TexelIOSStartupDiagnosticCString("bluetooth_sdl_initial_enumeration", initial_devices.c_str());"""
 if sdl_text.count(anchor) != 1:
     raise SystemExit("Could not uniquely locate SDL gamepad initialization")
 sdl_text = sdl_text.replace(anchor, replacement, 1)
