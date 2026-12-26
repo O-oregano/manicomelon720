@@ -1,5 +1,6 @@
 name: XeniOS Texel integration build
 # Diagnostic pass: instrument iOS Metal presentation, touch input, and SDL3 Bluetooth controller input.
+# Integration pass: verify XeFu readiness bridge and linked-folder service in Texel.
 # Rebuild trigger: XeniOS shader compiler path export fix.
 # Run 40: clean push-triggered retry after inspecting run 39.
 
