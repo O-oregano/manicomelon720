@@ -48,23 +48,6 @@ xe_texel_result xe_texel_session_detach_ios_view(xe_texel_session* session);
 
 void xe_texel_session_destroy(xe_texel_session* session);
 
-typedef struct xe_texel_zar_estimate {
-  uint8_t success;
-  uint64_t input_bytes;
-  uint64_t estimated_output_bytes;
-  char error_message[512];
-} xe_texel_zar_estimate;
-
-typedef struct xe_texel_zar_conversion {
-  uint8_t success;
-  uint8_t cancelled;
-  uint8_t storage_full;
-  uint32_t files_written;
-  uint64_t bytes_written;
-  uint64_t total_bytes;
-  char error_message[512];
-} xe_texel_zar_conversion;
-
 typedef void (*xe_texel_zar_progress_callback)(
     uint64_t bytes_written, uint64_t total_bytes, uint32_t files_written,
     const char* current_path, uint8_t finalizing, void* context);
@@ -75,12 +58,15 @@ typedef uint8_t (*xe_texel_zar_cancel_callback)(void* context);
 // converter (ISO, XContent packages, and extracted game directories).
 xe_texel_result xe_texel_zar_estimate_path(
     const char* source_path, const char* output_path,
-    xe_texel_zar_estimate* out_estimate);
+    uint64_t* out_input_bytes, uint64_t* out_estimated_output_bytes,
+    char* error_message, uint64_t error_message_capacity);
 xe_texel_result xe_texel_zar_convert_path(
     const char* source_path, const char* output_path,
     xe_texel_zar_progress_callback progress_callback,
     xe_texel_zar_cancel_callback cancel_callback, void* callback_context,
-    xe_texel_zar_conversion* out_conversion);
+    uint32_t* out_files_written, uint64_t* out_bytes_written,
+    uint64_t* out_total_bytes, uint8_t* out_storage_full,
+    char* error_message, uint64_t error_message_capacity);
 xe_texel_result xe_texel_zar_validate_archive(
     const char* archive_path, uint8_t* out_valid,
     char* error_message, uint64_t error_message_capacity);
