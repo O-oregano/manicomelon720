@@ -20,6 +20,7 @@
 #include "xenia/kernel/xam/profile_manager.h"
 #include "xenia/kernel/xam/xam_state.h"
 #include "xenia/ui/ios/launcher/zar_converter.h"
+#include "xenia/ui/ios/launcher/ios_xefu.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
 #include "xenia/ui/window.h"
 
@@ -581,6 +582,14 @@ extern "C" xe_texel_result xe_texel_zar_validate_archive(
         error_message, static_cast<size_t>(error_message_capacity),
         "Unexpected exception while validating the ZAR archive.");
     return XE_TEXEL_OPERATION_FAILED;
+  }
+}
+
+extern "C" uint8_t xe_texel_xefu_is_ready(void) {
+  try {
+    return xe::ui::IsIOSXeFuReady() ? 1 : 0;
+  } catch (...) {
+    return 0;
   }
 }
 
