@@ -45,6 +45,16 @@ If startup stops at the dispatch-begin marker, capture the device log and
 thread state before attributing the stall to a cause; a missing file marker
 alone is not conclusive.
 
+Controller diagnostics in the same file compare iOS GameController profile
+samples (`gamecontroller_profile_state`) with XeniOS' converted native XInput
+samples (`native_xinput_state`) and SDL button/axis events. The Swift monitor
+polls profile values without replacing GameController's `valueChangedHandler`.
+The player overlay's **Compartir diagnóstico** action exports this log.
+
+An Azahar/3DS game can be a useful separate check that iOS and that core receive
+the controller, but it does not verify XeniOS' Apple-GameController-to-XInput
+bridge; that path must be tested with an XeniOS title.
+
 ## Next runtime gates
 
 1. Add a Texel-owned player/session entry point that creates `XeniOSSurfaceView`, waits for it to enter a window, attaches the host view/controller, initializes the engine, and launches a user-selected game URL.
