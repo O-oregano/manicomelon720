@@ -189,7 +189,7 @@ final class TexelLinkedFolderStore: @unchecked Sendable {
             }
         }
 
-        guard didStartAccess || folderURL.startAccessingSecurityScopedResource() else {
+        guard didStartAccess else {
             throw LinkError.accessDenied(record.displayName)
         }
         let enumerator = FileManager.default.enumerator(
