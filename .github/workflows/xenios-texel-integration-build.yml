@@ -461,6 +461,7 @@ jobs:
           cp integrations/xenios/texel-adapter/XeniOSPlayerView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/XeniOSVideoDiagnostics.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/XeniOSZarConverter.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
+          cp integrations/xenios/texel-adapter/TexelLinkedFolderStore.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           echo "Fresh XeniOS framework and Swift adapter sources staged in Texel."
 
       - name: Apply isolated Xbox 360 ZAR integration to Texel source
@@ -487,6 +488,7 @@ jobs:
             Texel/Emulation/XeniOS/XeniOSPlayerView.swift
             Texel/Emulation/XeniOS/XeniOSVideoDiagnostics.swift
             Texel/Emulation/XeniOS/XeniOSZarConverter.swift
+            Texel/Emulation/XeniOS/TexelLinkedFolderStore.swift
           ].each do |relative_path|
             file_ref = project.files.find { |file| file.real_path.to_s == File.join(ENV.fetch('TEXEL_ROOT'), relative_path) }
             file_ref ||= project.main_group.new_file(relative_path)
