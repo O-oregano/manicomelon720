@@ -96,7 +96,7 @@ static bool xe_texel_install_profile_callbacks(xe_texel_session* session) {
       summary.xuid = xuid;
       summary.gamertag = account.GetGamertagString();
       const uint8_t slot = profiles_manager->GetUserIndexAssignedToProfile(xuid);
-      summary.signed_in = slot < XUserMaxUserCount;
+      summary.signed_in = slot < xe::XUserMaxUserCount;
       summary.signed_in_slot = slot;
       summary.picture = profiles_manager->GetAccountIcon(xuid);
       profiles.push_back(std::move(summary));
@@ -115,7 +115,7 @@ static bool xe_texel_install_profile_callbacks(xe_texel_session* session) {
       return false;
     }
     if (user_index == xe::ui::IOSWindowedAppContext::kSignInFromMenu) {
-      for (uint8_t slot = 0; slot < XUserMaxUserCount; ++slot) {
+      for (uint8_t slot = 0; slot < xe::XUserMaxUserCount; ++slot) {
         if (profiles->GetProfile(slot)) {
           profiles->Logout(slot, false);
         }
@@ -123,7 +123,7 @@ static bool xe_texel_install_profile_callbacks(xe_texel_session* session) {
       profiles->Login(xuid, 0, true);
       return profiles->GetProfile(uint8_t(0)) != nullptr;
     }
-    const uint8_t slot = user_index < XUserMaxUserCount
+    const uint8_t slot = user_index < xe::XUserMaxUserCount
                              ? static_cast<uint8_t>(user_index)
                              : uint8_t(0);
     profiles->Login(xuid, slot, true);
@@ -149,7 +149,7 @@ static bool xe_texel_install_profile_callbacks(xe_texel_session* session) {
     if (!profiles || !session->touch_host) {
       return false;
     }
-    const uint8_t slot = user_index < XUserMaxUserCount
+    const uint8_t slot = user_index < xe::XUserMaxUserCount
                              ? static_cast<uint8_t>(user_index)
                              : uint8_t(0);
     if (profiles->GetProfile(slot)) {
