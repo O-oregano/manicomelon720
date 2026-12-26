@@ -148,7 +148,12 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
             XeniOSVideoDiagnostics.append("Swift: player stop requested")
             XeniOSControllerDiagnostics.shared.stopMonitoring()
             guard let core else { return }
-            try? core.stop()
+            do {
+                try core.stop()
+            } catch {
+                XeniOSVideoDiagnostics.append("Swift: session detach failed: \(error.localizedDescription)")
+                videoLogger.error("XeniOS session detach failed: \(error.localizedDescription, privacy: .public)")
+            }
             core.destroy()
             self.core = nil
             started = false
