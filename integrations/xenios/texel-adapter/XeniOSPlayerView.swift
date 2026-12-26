@@ -67,6 +67,9 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
             guard let controller, let coordinator else { return }
             coordinator.start(surface: controller.surface, viewController: controller)
         }
+        controller.onLayoutChanged = { [weak coordinator = context.coordinator] in
+            coordinator?.layoutChanged()
+        }
         return controller
     }
 
@@ -144,6 +147,10 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
             }
         }
 
+        func layoutChanged() {
+            core?.notifyLayoutChanged()
+        }
+
         func stop() {
             XeniOSVideoDiagnostics.append("Swift: player stop requested")
             XeniOSControllerDiagnostics.shared.stopMonitoring()
@@ -160,6 +167,8 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
 private final class XeniOSHostViewController: UIViewController {
     let surface = XeniOSSurfaceView()
     var onDidAppear: (() -> Void)?
+    var onLayoutChanged: (() -> Void)?
+    private var lastLayoutSize = CGSize.zero
 
     override func loadView() {
         let root = UIView()
@@ -178,6 +187,14 @@ private final class XeniOSHostViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         onDidAppear?()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let size = surface.bounds.size
+        guard size.width > 0, size.height > 0, size != lastLayoutSize else { return }
+        lastLayoutSize = size
+        onLayoutChanged?()
     }
 
     override var prefersHomeIndicatorAutoHidden: Bool { true }
