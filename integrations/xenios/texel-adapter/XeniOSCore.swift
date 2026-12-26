@@ -49,6 +49,7 @@ final class XeniOSCore {
     ) -> Int32
     private typealias Initialize = @convention(c) (OpaquePointer?, UInt8) -> Int32
     private typealias Launch = @convention(c) (OpaquePointer?, UnsafePointer<CChar>?) -> Int32
+    private typealias LayoutChanged = @convention(c) (OpaquePointer?) -> Int32
     private typealias Detach = @convention(c) (OpaquePointer?) -> Int32
     private typealias Destroy = @convention(c) (OpaquePointer?) -> Void
 
@@ -58,6 +59,7 @@ final class XeniOSCore {
     private let attachView: Attach
     private let initializeSession: Initialize
     private let launchPath: Launch
+    private let layoutChanged: LayoutChanged
     private let detachView: Detach
     private let destroySession: Destroy
     private var session: OpaquePointer?
@@ -94,6 +96,7 @@ final class XeniOSCore {
         attachView = try symbol("xe_texel_session_attach_ios_view", as: Attach.self)
         initializeSession = try symbol("xe_texel_session_initialize", as: Initialize.self)
         launchPath = try symbol("xe_texel_session_launch_path", as: Launch.self)
+        layoutChanged = try symbol("xe_texel_session_layout_changed", as: LayoutChanged.self)
         detachView = try symbol("xe_texel_session_detach_ios_view", as: Detach.self)
         destroySession = try symbol("xe_texel_session_destroy", as: Destroy.self)
 
@@ -160,6 +163,16 @@ final class XeniOSCore {
         XeniOSVideoDiagnostics.append("Swift: C ABI launch returned \(result)")
         guard result == 0 else { throw CoreError.engineFailure("game launch", result) }
         Self.videoLogger.notice("Game launch request accepted")
+    }
+
+    /// Forward the host controller's new bounds to XeniOS after rotation or resize.
+    func notifyLayoutChanged() {
+        guard let session else { return }
+        let result = layoutChanged(session)
+        XeniOSVideoDiagnostics.append("Swift: C ABI layout change returned \(result)")
+        if result != 0 {
+            Self.videoLogger.error("XeniOS layout update failed: \(result, privacy: .public)")
+        }
     }
 
     /// Detach before removing or releasing the UIKit surface.
