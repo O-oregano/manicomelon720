@@ -14,6 +14,7 @@ on:
       - feature/xenios-controller-os-diagnostics
       - feature/xenios-profile-keyboard-bridge
       - feature/link-folder-from-117
+      - feature/xbox-original-xefu-routing
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
