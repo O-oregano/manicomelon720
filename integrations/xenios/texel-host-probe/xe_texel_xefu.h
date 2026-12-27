@@ -37,6 +37,9 @@ int32_t xe_texel_xefu_present_picker(
     xe_texel_xefu_completion_callback completion,
     void* context);
 
+// Request cancellation of the active copy operation. Safe to call from the main thread.
+void xe_texel_xefu_cancel_install(void);
+
 #ifdef __cplusplus
 }
 #endif
