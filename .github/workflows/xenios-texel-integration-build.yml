@@ -442,6 +442,7 @@ jobs:
           test -s "$FRAMEWORK/XeniOS"
           mkdir -p "$FRAMEWORK/Headers"
           cp integrations/xenios/texel-host-probe/xe_texel_host.h "$FRAMEWORK/Headers/xe_texel_host.h"
+          cp integrations/xenios/texel-host-probe/xe_texel_xefu.h "$FRAMEWORK/Headers/xe_texel_xefu.h"
           echo "Fresh source-built XeniOS framework ready."
 
       # Rebuild trigger: include Swift/C-ABI surface diagnostics in the next IPA.
@@ -453,6 +454,7 @@ jobs:
           test -s "$FRAMEWORK/XeniOS"
           test -f "$FRAMEWORK/Info.plist"
           test -f "$FRAMEWORK/Headers/xe_texel_host.h"
+          test -f "$FRAMEWORK/Headers/xe_texel_xefu.h"
           xcrun --sdk iphoneos lipo -info "$FRAMEWORK/XeniOS"
           mkdir -p "$TEXEL_ROOT/Cores" "$TEXEL_ROOT/Texel/Emulation/XeniOS"
           ditto "$FRAMEWORK" "$TEXEL_ROOT/Cores/XeniOS.framework"
@@ -460,6 +462,7 @@ jobs:
           cp integrations/xenios/texel-adapter/XeniOSSurfaceView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/XeniOSPlayerView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/XeniOSVideoDiagnostics.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
+          cp integrations/xenios/texel-adapter/XeniOSXeFuSettingsView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           echo "Fresh XeniOS framework and Swift adapter sources staged in Texel."
 
       - name: Apply isolated Xbox 360 ZAR integration to Texel source
@@ -485,6 +488,7 @@ jobs:
             Texel/Emulation/XeniOS/XeniOSSurfaceView.swift
             Texel/Emulation/XeniOS/XeniOSPlayerView.swift
             Texel/Emulation/XeniOS/XeniOSVideoDiagnostics.swift
+            Texel/Emulation/XeniOS/XeniOSXeFuSettingsView.swift
           ].each do |relative_path|
             file_ref = project.files.find { |file| file.real_path.to_s == File.join(ENV.fetch('TEXEL_ROOT'), relative_path) }
             file_ref ||= project.main_group.new_file(relative_path)
