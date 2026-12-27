@@ -228,6 +228,22 @@ struct XeniOSXeFuSettingsView: View {
                 }
             }
 
+            Section("Diagnóstico de XeniOS") {
+                Text("El registro se conserva entre sesiones. Si un juego cierra Texel, vuelve a esta pantalla al abrir la app para compartir el último registro.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                if FileManager.default.fileExists(atPath: XeniOSVideoDiagnostics.fileURL.path) {
+                    ShareLink(item: XeniOSVideoDiagnostics.fileURL) {
+                        Label("Compartir registro de diagnóstico", systemImage: "square.and.arrow.up")
+                    }
+                } else {
+                    Text("Todavía no hay un registro disponible.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Section {
                 Text("Selecciona la carpeta Compatibility, la carpeta que la contiene o sus archivos. XeniOS validará la selección y copiará los componentes a su carpeta interna. Estos archivos no se incluyen en la aplicación.")
                     .font(.footnote)
