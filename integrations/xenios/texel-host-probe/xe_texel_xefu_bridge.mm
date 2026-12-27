@@ -17,14 +17,21 @@ char kXeFuCoordinatorKey;
 std::mutex g_cancel_mutex;
 std::weak_ptr<std::atomic<bool>> g_active_cancel;
 
-void SetActiveCancel(const std::shared_ptr<std::atomic<bool>>& cancel) {
+bool TrySetActiveCancel(const std::shared_ptr<std::atomic<bool>>& cancel) {
   std::lock_guard<std::mutex> lock(g_cancel_mutex);
+  if (g_active_cancel.lock()) {
+    return false;
+  }
   g_active_cancel = cancel;
+  return true;
 }
 
-void ClearActiveCancel() {
+void ClearActiveCancel(const std::shared_ptr<std::atomic<bool>>& cancel) {
   std::lock_guard<std::mutex> lock(g_cancel_mutex);
-  g_active_cancel.reset();
+  const auto active = g_active_cancel.lock();
+  if (!active || active.get() == cancel.get()) {
+    g_active_cancel.reset();
+  }
 }
 }  // namespace
 
@@ -76,35 +83,50 @@ void ClearActiveCancel() {
     return;
   }
 
-  SetActiveCancel(cancel_);
-  xe::ui::InstallIOSXeFuAsync(
-      urls, cancel_,
-      ^(int percent) {
-        if (progress_callback_) {
-          progress_callback_(callback_context_, percent);
-        }
-      },
-      ^(void (^answer)(BOOL replace)) {
-        UIAlertController* alert = [UIAlertController
-            alertControllerWithTitle:@"¿Reemplazar archivos de compatibilidad?"
-                               message:@"Ya existe una instalación de Xbox original. ¿Quieres reemplazarla con los archivos seleccionados?"
-                        preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Cancelar"
-                                                  style:UIAlertActionStyleCancel
-                                                handler:^(__unused UIAlertAction* action) {
-                                                  answer(NO);
-                                                }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Reemplazar"
-                                                  style:UIAlertActionStyleDestructive
-                                                handler:^(__unused UIAlertAction* action) {
-                                                  answer(YES);
-                                                }]];
-        [presenter_ presentViewController:alert animated:YES completion:nil];
-      },
-      ^(xe::ui::IOSXeFuResult result) {
-        ClearActiveCancel();
-        [self finishWithResult:static_cast<int32_t>(result)];
-      });
+  if (!TrySetActiveCancel(cancel_)) {
+    [self finishWithResult:XE_TEXEL_XEFU_BUSY];
+    return;
+  }
+
+  try {
+    xe::ui::InstallIOSXeFuAsync(
+        urls, cancel_,
+        ^(int percent) {
+          dispatch_async(dispatch_get_main_queue(), ^{
+            if (!finished_ && progress_callback_) {
+              progress_callback_(callback_context_, percent);
+            }
+          });
+        },
+        ^(void (^answer)(BOOL replace)) {
+          dispatch_async(dispatch_get_main_queue(), ^{
+            UIAlertController* alert = [UIAlertController
+                alertControllerWithTitle:@"¿Reemplazar archivos de compatibilidad?"
+                                   message:@"Ya existe una instalación de Xbox original. ¿Quieres reemplazarla con los archivos seleccionados?"
+                            preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"Cancelar"
+                                                      style:UIAlertActionStyleCancel
+                                                    handler:^(__unused UIAlertAction* action) {
+                                                      answer(NO);
+                                                    }]];
+            [alert addAction:[UIAlertAction actionWithTitle:@"Reemplazar"
+                                                      style:UIAlertActionStyleDestructive
+                                                    handler:^(__unused UIAlertAction* action) {
+                                                      answer(YES);
+                                                    }]];
+            [presenter_ presentViewController:alert animated:YES completion:nil];
+          });
+        },
+        ^(xe::ui::IOSXeFuResult result) {
+          dispatch_async(dispatch_get_main_queue(), ^{
+            ClearActiveCancel(cancel_);
+            [self finishWithResult:static_cast<int32_t>(result)];
+          });
+        });
+  } catch (...) {
+    ClearActiveCancel(cancel_);
+    [self finishWithResult:XE_TEXEL_XEFU_COPY_FAILED];
+  }
 }
 
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController*)controller {
@@ -117,6 +139,7 @@ void ClearActiveCancel() {
     return;
   }
   finished_ = YES;
+  ClearActiveCancel(cancel_);
   [self retain];
   UIViewController* presenter = presenter_;
   xe_texel_xefu_completion_callback callback = completion_callback_;
@@ -191,8 +214,9 @@ extern "C" int32_t xe_texel_xefu_present_picker(
   if (objc_getAssociatedObject(presenter, &kXeFuCoordinatorKey)) {
     return 2;
   }
+  XeTexelXeFuPickerDelegate* delegate = nil;
   @try {
-    XeTexelXeFuPickerDelegate* delegate = [[XeTexelXeFuPickerDelegate alloc]
+    delegate = [[XeTexelXeFuPickerDelegate alloc]
         initWithPresenter:presenter
                  progress:progress
                completion:completion
@@ -203,8 +227,11 @@ extern "C" int32_t xe_texel_xefu_present_picker(
     [delegate release];
     return 0;
   } @catch (__unused NSException* exception) {
-    objc_setAssociatedObject(presenter, &kXeFuCoordinatorKey, nil,
-                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (delegate) {
+      objc_setAssociatedObject(presenter, &kXeFuCoordinatorKey, nil,
+                               OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      [delegate release];
+    }
     return 3;
   }
 }
