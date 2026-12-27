@@ -263,4 +263,101 @@ replace_once(
     next_address = 0;''',
     "XThread initial Execute return",
 )
+
+# 5. Trace execution after guest entry, including reentry, raw execution, and exits.
+replace_once(
+    xthread,
+    '''  uint32_t next_address;
+#if !XE_PLATFORM_WIN32
+  try {''',
+    '''  uint32_t next_address;
+  if (texel_trace_guest_thread) {
+    TexelIOSWindowDiagnosticCString(
+        "xenios_guest_execute_begin",
+        ("thread_id=" + std::to_string(thread_id_) +
+         "; address=" + std::to_string(address) +
+         "; want_exit_code=" + (want_exit_code ? "true" : "false")).c_str());
+  }
+#if !XE_PLATFORM_WIN32
+  try {''',
+    "XThread guest execute begin",
+)
+replace_once(
+    xthread,
+    '''    try {
+      kernel_state()->processor()->ExecuteRaw(thread_state_, next_address);
+      next_address = 0;''',
+    '''    try {
+      if (texel_trace_guest_thread) {
+        TexelIOSWindowDiagnosticCString(
+            "xenios_guest_execute_raw_begin",
+            ("thread_id=" + std::to_string(thread_id_) +
+             "; address=" + std::to_string(next_address)).c_str());
+      }
+      kernel_state()->processor()->ExecuteRaw(thread_state_, next_address);
+      if (texel_trace_guest_thread) {
+        TexelIOSWindowDiagnosticCString(
+            "xenios_guest_execute_raw_returned",
+            ("thread_id=" + std::to_string(thread_id_) +
+             "; address=" + std::to_string(next_address)).c_str());
+      }
+      next_address = 0;''',
+    "XThread ExecuteRaw begin/return",
+)
+replace_once(
+    xthread,
+    '''X_STATUS XThread::Exit(int exit_code) {
+  // This may only be called on the thread itself.''',
+    '''X_STATUS XThread::Exit(int exit_code) {
+  TexelIOSWindowDiagnosticCString(
+      "xenios_guest_thread_exit",
+      ("thread_id=" + std::to_string(thread_id_) +
+       "; main=" + (main_thread_ ? "true" : "false") +
+       "; exit_code=" + std::to_string(exit_code)).c_str());
+  // This may only be called on the thread itself.''',
+    "XThread::Exit",
+)
+replace_once(
+    xthread,
+    '''X_STATUS XThread::Terminate(int exit_code) {
+  // Create() failed before giving it a host thread or fiber.''',
+    '''X_STATUS XThread::Terminate(int exit_code) {
+  TexelIOSWindowDiagnosticCString(
+      "xenios_guest_thread_terminate",
+      ("thread_id=" + std::to_string(thread_id_) +
+       "; main=" + (main_thread_ ? "true" : "false") +
+       "; exit_code=" + std::to_string(exit_code) +
+       "; self=" + (XThread::IsInThread(this) ? "true" : "false")).c_str());
+  // Create() failed before giving it a host thread or fiber.''',
+    "XThread::Terminate",
+)
+replace_once(
+    xthread,
+    '''void XThread::Reenter(uint32_t address) {
+  // Called when the game switches fiber stacks''',
+    '''void XThread::Reenter(uint32_t address) {
+  TexelIOSWindowDiagnosticCString(
+      "xenios_guest_thread_reenter",
+      ("thread_id=" + std::to_string(thread_id_) +
+       "; target_address=" + std::to_string(address)).c_str());
+  // Called when the game switches fiber stacks''',
+    "XThread::Reenter",
+)
+replace_once(
+    xthread,
+    '''  // If we got here it means the execute completed without an exit being called.
+  // Treat the return code as an implicit exit code (if desired).
+  Exit(!want_exit_code ? 0 : exit_code);''',
+    '''  // If we got here it means the execute completed without an exit being called.
+  // Treat the return code as an implicit exit code (if desired).
+  if (texel_trace_guest_thread) {
+    TexelIOSWindowDiagnosticCString(
+        "xenios_guest_execute_completed",
+        ("thread_id=" + std::to_string(thread_id_) +
+         "; exit_code=" + std::to_string(exit_code)).c_str());
+  }
+  Exit(!want_exit_code ? 0 : exit_code);''',
+    "XThread guest execute completion",
+)
+
 print("Installed XeFu dispatch, XEX load, kernel module, and guest-thread boot diagnostics.")
