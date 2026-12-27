@@ -158,7 +158,7 @@ final class XeniOSCore {
 
     func launch(gameURL: URL) throws {
         guard let session, initialized else { throw CoreError.invalidState }
-        Self.videoLogger.notice("Launching Xbox 360 title; extension=\(gameURL.pathExtension, privacy: .public)")
+        Self.videoLogger.notice("Launching title; XeniOS selects Xbox 360 or original Xbox/XeFu from content; extension=\(gameURL.pathExtension, privacy: .public)")
         let result = gameURL.path.withCString { launchPath(session, $0) }
         XeniOSVideoDiagnostics.append("Swift: C ABI launch returned \(result)")
         guard result == 0 else { throw CoreError.engineFailure("game launch", result) }
