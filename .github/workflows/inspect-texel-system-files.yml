@@ -1,0 +1,29 @@
+name: Inspect Texel system files navigation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/link-folder-from-117
+    paths:
+      - ".github/workflows/inspect-texel-system-files.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+      - name: Download pinned Texel source and inspect system files UI
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://git.intrapixel.com/texel/Texel.git "$RUNNER_TEMP/Texel"
+          git -C "$RUNNER_TEMP/Texel" checkout adb03092da2fec7919fa73d64512d538eb02097a
+          echo "===== System files references ====="
+          rg -n -i -C 10 'system files|systemfiles|firmware|bios|console keys' "$RUNNER_TEMP/Texel/Texel" --glob '*.swift' || true
+          echo "===== Settings and system files source files ====="
+          find "$RUNNER_TEMP/Texel/Texel" -type f -name '*.swift' | sort | grep -Ei 'setting|system|file' || true
