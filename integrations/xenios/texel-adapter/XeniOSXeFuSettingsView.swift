@@ -11,14 +11,14 @@ private struct XeFuNativeInfo {
     var size: UInt64 = 0
 }
 
-struct XeniOSXeFuInfo {
+struct XeniOSXeFuInfo: Sendable {
     let installed: Bool
     let hasAutomatic: Bool
     let launcherCount: Int
     let size: UInt64
 }
 
-private final class XeFuCallbackBox {
+private final class XeFuCallbackBox: @unchecked Sendable {
     let onProgress: @MainActor (Int) -> Void
     let onCompletion: @MainActor (Int) -> Void
 
@@ -50,7 +50,7 @@ private let xeFuCompletionCallback: XeFuCompletionCallback = { context, result i
     }
 }
 
-private final class XeniOSXeFuBridge {
+private final class XeniOSXeFuBridge: @unchecked Sendable {
     private typealias SetStorageRoot = @convention(c) (UnsafePointer<CChar>?) -> Int32
     private typealias ReadInfo = @convention(c) (UnsafeMutablePointer<XeFuNativeInfo>?) -> Int32
     private typealias PresentPicker = @convention(c) (
