@@ -1044,8 +1044,8 @@ sdl_source.write_text(sdl_text)
 print("Installed SDL3 Bluetooth controller discovery, button, axis, and XInput diagnostics.")
 
 
-// Instrument the original-Xbox XeFu dispatch and the full in-process relaunch.
-// These events go to the same exportable Texel diagnostics file as the iOS host.
+# Instrument the original-Xbox XeFu dispatch and the full in-process relaunch.
+# These events go to the same exportable Texel diagnostics file as the iOS host.
 from pathlib import Path as _Path
 
 _emulator = _Path("xenios/src/xenia/emulator.cc")
