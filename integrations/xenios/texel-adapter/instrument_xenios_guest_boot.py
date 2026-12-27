@@ -244,10 +244,14 @@ replace_once(
 )
 replace_once(
     xthread,
-    '''    exit_code = static_cast<int>(kernel_state()->processor()->Execute(
+    '''#if !XE_PLATFORM_WIN32
+  try {
+    exit_code = static_cast<int>(kernel_state()->processor()->Execute(
         thread_state_, address, args.data(), args.size()));
     next_address = 0;''',
-    '''    exit_code = static_cast<int>(kernel_state()->processor()->Execute(
+    '''#if !XE_PLATFORM_WIN32
+  try {
+    exit_code = static_cast<int>(kernel_state()->processor()->Execute(
         thread_state_, address, args.data(), args.size()));
     if (texel_trace_guest_thread) {
       TexelIOSWindowDiagnosticCString(
@@ -259,19 +263,4 @@ replace_once(
     next_address = 0;''',
     "XThread initial Execute return",
 )
-replace_once(
-    xthread,
-    '''  } catch (const FiberReentryException& e) {
-#if XE_PLATFORM_LINUX''',
-    '''  } catch (const FiberReentryException& e) {
-    if (texel_trace_guest_thread) {
-      TexelIOSWindowDiagnosticCString(
-          "xenios_guest_thread_fiber_reentry",
-          ("thread_id=" + std::to_string(thread_id_) +
-           "; next_address=" + std::to_string(e.address)).c_str());
-    }
-#if XE_PLATFORM_LINUX''',
-    "XThread fiber reentry",
-)
-
 print("Installed XeFu dispatch, XEX load, kernel module, and guest-thread boot diagnostics.")
