@@ -119,6 +119,12 @@ jobs:
           set -euo pipefail
           python3 integrations/xenios/texel-adapter/instrument_xenios_video.py
 
+      - name: Instrument original Xbox XeFu and guest boot diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 integrations/xenios/texel-adapter/instrument_xenios_guest_boot.py
+
       - name: Guard iOS 27-only scene accessory APIs for older SDKs
         shell: bash
         run: |
