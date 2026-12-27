@@ -27,13 +27,12 @@ jobs:
           from pathlib import Path
           root = Path(sys.argv[1]) / "Texel"
           files = sorted(root.rglob("*.swift"))
-          print("=== SETTINGS-NAMED SWIFT FILES ===")
+          print("=== VIEW SOURCE FILES ===")
           for p in files:
-              if "setting" in str(p).lower():
+              if p.relative_to(root).parts[0] in {"Views", "App"}:
                   print(p.relative_to(root))
-          patterns = re.compile(r"SettingsView|SettingsScene|NavigationLink|navigationDestination|settingsDestination|Settings", re.I)
-          print("=== SETTINGS / NAVIGATION SOURCE CONTEXT ===")
-          emitted = 0
+          patterns = re.compile(r"showSettings|SettingsView|NavigationStack|navigationDestination", re.I)
+          print("=== SETTINGS ENTRY POINTS ===")
           for p in files:
               lines = p.read_text(errors="replace").splitlines()
               hits = [i for i, line in enumerate(lines) if patterns.search(line)]
@@ -42,13 +41,8 @@ jobs:
               print(f"--- {p.relative_to(root)} ---")
               shown = set()
               for i in hits:
-                  for n in range(max(0, i-3), min(len(lines), i+5)):
+                  for n in range(max(0, i-5), min(len(lines), i+9)):
                       if n not in shown:
                           print(f"{n+1}: {lines[n]}")
                           shown.add(n)
-                  print("...")
-                  emitted += 1
-                  if emitted > 180:
-                      print("TRUNCATED")
-                      raise SystemExit(0)
           PY
