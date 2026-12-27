@@ -18,6 +18,9 @@
 #include "xenia/kernel/xam/xam_state.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
 #include "xenia/ui/ios/game/window_ios.h"
+#include "xenia/ui/ios/launcher/ios_xefu.h"
+#include "xenia/vfs/zar_metadata.h"
+#include "xenia/vfs/xbe_metadata.h"
 #include "xenia/ui/window.h"
 
 extern "C" void TexelIOSWindowDiagnosticCString(const char* event,
@@ -433,6 +436,35 @@ extern "C" xe_texel_result xe_texel_session_launch_path(
     return XE_TEXEL_INVALID_STATE;
   }
   try {
+    const std::filesystem::path launch_path(game_path);
+    const std::string extension = launch_path.extension().string();
+    if (extension == ".zar" || extension == ".ZAR" ||
+        extension == ".xbe" || extension == ".XBE") {
+      // Mirror XeniOS' native LaunchPath decision without changing it. This
+      // reveals whether a ZAR is being seen as an Xbox 360 archive or an
+      // original Xbox archive, and whether the selected XeFu launcher exists
+      // under the same storage root used by the emulator session.
+      const auto zar_metadata = xe::vfs::ExtractZarMetadata(launch_path);
+      const auto xbe_metadata = xe::vfs::ExtractXbeMetadata(launch_path);
+      const bool original_xbox = !zar_metadata && xbe_metadata.has_value();
+      const uint32_t title_id = xbe_metadata ? xbe_metadata->title_id : 0;
+      const xe::ui::IOSXeFuInfo xefu_info = xe::ui::ReadIOSXeFuLaunchers();
+      const bool xefu_ready =
+          original_xbox && xe::ui::IsIOSXeFuReady(title_id);
+      const std::string detail =
+          "extension=" + extension +
+          "; zar_metadata=" + (zar_metadata ? "present" : "absent") +
+          "; xbe_metadata=" + (xbe_metadata ? "present" : "absent") +
+          "; route=" + (original_xbox ? "original_xbox_xefu" : "xbox360_disc") +
+          "; title_id=" + std::to_string(title_id) +
+          "; xefu_path=" + xe::path_to_utf8(xe::ui::IOSXeFuPath()) +
+          "; xefu_installed=" + (xefu_info.installed ? "true" : "false") +
+          "; xefu_automatic=" + (xefu_info.has_automatic ? "true" : "false") +
+          "; xefu_launcher_count=" + std::to_string(xefu_info.launchers.size()) +
+          "; xefu_ready=" + (xefu_ready ? "true" : "false");
+      TexelIOSWindowDiagnosticCString("xenios_launch_route_probe",
+                                       detail.c_str());
+    }
     TexelIOSWindowDiagnosticCString("xenios_launch_path_begin",
                                      "Emulator::LaunchPath entered");
     const xe::X_STATUS status = session->emulator->LaunchPath(game_path);
