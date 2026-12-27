@@ -168,8 +168,11 @@ struct XeniOSXeFuSettingsView: View {
 
                 LabeledContent("Archivos de compatibilidad") {
                     if let info {
-                        Text(info.installed ? "Instalados" : "No instalados")
-                            .foregroundStyle(info.installed ? .green : .secondary)
+                        if info.installed {
+                            Text("Instalados").foregroundStyle(.green)
+                        } else {
+                            Text("No instalados").foregroundStyle(.secondary)
+                        }
                     } else {
                         ProgressView()
                     }
@@ -177,7 +180,7 @@ struct XeniOSXeFuSettingsView: View {
 
                 if let info, info.installed {
                     LabeledContent("Tamaño", value: ByteCountFormatter.string(fromByteCount: Int64(clamping: info.size), countStyle: .file))
-                    LabeledContent("Lanzadores detectados", value: info.hasAutomatic ? "Automático y \(info.launcherCount)" : "\(info.launcherCount)")
+                    LabeledContent("Lanzadores detectados", value: launcherSummary(info))
                 }
 
                 Button {
@@ -230,6 +233,13 @@ struct XeniOSXeFuSettingsView: View {
         .task {
             await refreshInfo()
         }
+    }
+
+    private func launcherSummary(_ info: XeniOSXeFuInfo) -> String {
+        if info.hasAutomatic && info.launcherCount > 0 {
+            return "Automático y \(info.launcherCount) variantes"
+        }
+        return info.hasAutomatic ? "Automático" : "\(info.launcherCount)"
     }
 
     private func storageRootURL() throws -> URL {
