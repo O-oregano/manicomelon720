@@ -457,7 +457,7 @@ extern "C" xe_texel_result xe_texel_session_launch_path(
           "; xbe_metadata=" + (xbe_metadata ? "present" : "absent") +
           "; route=" + (original_xbox ? "original_xbox_xefu" : "xbox360_disc") +
           "; title_id=" + std::to_string(title_id) +
-          "; xefu_path=" + xe::path_to_utf8(xe::ui::IOSXeFuPath()) +
+          "; xefu_path=" + xe::ui::IOSXeFuPath().string() +
           "; xefu_installed=" + (xefu_info.installed ? "true" : "false") +
           "; xefu_automatic=" + (xefu_info.has_automatic ? "true" : "false") +
           "; xefu_launcher_count=" + std::to_string(xefu_info.launchers.size()) +
