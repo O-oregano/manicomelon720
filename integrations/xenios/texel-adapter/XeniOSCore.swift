@@ -101,7 +101,7 @@ final class XeniOSCore {
         destroySession = try symbol("xe_texel_session_destroy", as: Destroy.self)
 
         Self.videoLogger.notice("Framework loaded; C ABI version=\(self.abiVersion(), privacy: .public)")
-        guard abiVersion() == 3 else {
+        guard abiVersion() == 4 else {
             throw CoreError.engineFailure("ABI version check", Int32(abiVersion()))
         }
 
