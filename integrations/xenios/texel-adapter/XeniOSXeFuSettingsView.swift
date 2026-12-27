@@ -52,7 +52,7 @@ private let xeFuCompletionCallback: XeFuCompletionCallback = { context, result i
 
 private final class XeniOSXeFuBridge: @unchecked Sendable {
     private typealias SetStorageRoot = @convention(c) (UnsafePointer<CChar>?) -> Int32
-    private typealias ReadInfo = @convention(c) (UnsafeMutablePointer<XeFuNativeInfo>?) -> Int32
+    private typealias ReadInfo = @convention(c) (UnsafeMutableRawPointer?) -> Int32
     private typealias PresentPicker = @convention(c) (
         UnsafeMutableRawPointer?,
         XeFuProgressCallback?,
@@ -114,8 +114,8 @@ private final class XeniOSXeFuBridge: @unchecked Sendable {
 
     func readInfo() throws -> XeniOSXeFuInfo {
         var native = XeFuNativeInfo()
-        let result = withUnsafeMutablePointer(to: &native) {
-            readInfoFunction($0)
+        let result = withUnsafeMutablePointer(to: &native) { pointer in
+            readInfoFunction(UnsafeMutableRawPointer(pointer))
         }
         guard result == 0 else { throw BridgeError.operationFailed(result) }
         return XeniOSXeFuInfo(
@@ -154,6 +154,7 @@ private final class XeniOSXeFuBridge: @unchecked Sendable {
 struct XeniOSXeFuSettingsView: View {
     @State private var info: XeniOSXeFuInfo?
     @State private var presenter: UIViewController?
+    @State private var isSelectingFiles = false
     @State private var isInstalling = false
     @State private var progress = 0
     @State private var message: String?
@@ -188,7 +189,16 @@ struct XeniOSXeFuSettingsView: View {
                 } label: {
                     Label("Instalar archivos Compatibility", systemImage: "folder.badge.plus")
                 }
-                .disabled(isInstalling || presenter == nil || XeniOSXeFuBridge.shared == nil)
+                .disabled(isSelectingFiles || isInstalling || presenter == nil || XeniOSXeFuBridge.shared == nil)
+
+                if isSelectingFiles {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Esperando la selección de archivos…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
 
                 if isInstalling {
                     VStack(alignment: .leading, spacing: 8) {
@@ -199,7 +209,7 @@ struct XeniOSXeFuSettingsView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button("Cancelar", role: .destructive) {
-                                XeniOSXeFuBridge.shared?.cancelInstall()
+                                bridgeCancelInstall()
                             }
                             .font(.caption)
                         }
@@ -277,16 +287,20 @@ struct XeniOSXeFuSettingsView: View {
         message = nil
         errorMessage = nil
         progress = 0
+        isSelectingFiles = true
+        isInstalling = false
         do {
             let root = try storageRootURL()
             try bridge.setStorageRoot(root.path)
-            isInstalling = true
             try bridge.presentPicker(
                 from: presenter,
                 onProgress: { value in
-                    progress = value
+                    isSelectingFiles = false
+                    isInstalling = true
+                    progress = min(100, max(0, value))
                 },
                 onCompletion: { result in
+                    isSelectingFiles = false
                     isInstalling = false
                     switch result {
                     case 0:
@@ -297,6 +311,8 @@ struct XeniOSXeFuSettingsView: View {
                         errorMessage = "La selección no contiene archivos XeFu válidos. Elige la carpeta Compatibility del disco de tu Xbox 360."
                     case 3:
                         errorMessage = "No se pudieron copiar los archivos. Comprueba el espacio disponible e inténtalo de nuevo."
+                    case 4:
+                        errorMessage = "Ya hay otra instalación de archivos de compatibilidad en curso. Espera a que termine."
                     default:
                         errorMessage = "XeniOS terminó la instalación con un resultado desconocido (\(result))."
                     }
@@ -304,9 +320,15 @@ struct XeniOSXeFuSettingsView: View {
                 }
             )
         } catch {
+            isSelectingFiles = false
             isInstalling = false
             errorMessage = error.localizedDescription
         }
+    }
+
+    @MainActor
+    private func bridgeCancelInstall() {
+        XeniOSXeFuBridge.shared?.cancelInstall()
     }
 }
 
