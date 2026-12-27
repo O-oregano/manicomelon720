@@ -341,8 +341,11 @@ extern "C" xe_texel_result xe_texel_session_initialize(
         },
         use_interpreter != 0);
     if (XFAILED(setup_status)) {
+      const std::string detail =
+          "Emulator::Setup returned failure; X_STATUS=" +
+          std::to_string(static_cast<int32_t>(setup_status));
       TexelIOSWindowDiagnosticCString("xenios_emulator_setup_failed",
-                                       "Emulator::Setup returned failure");
+                                       detail.c_str());
       session->emulator->Shutdown();
       return XE_TEXEL_INIT_FAILED;
     }
