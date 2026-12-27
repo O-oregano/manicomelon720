@@ -464,21 +464,35 @@ jobs:
           cp integrations/xenios/texel-adapter/XeniOSVideoDiagnostics.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/XeniOSXeFuSettingsView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           echo "Fresh XeniOS framework and Swift adapter sources staged in Texel."
-          # Expose the already-compiled XeFu installer in Texel's real Settings navigation.
+          # Add Xbox original XeFu setup inside Texel's existing Settings > System files screen.
           python3 - <<'PY'
           import os
           from pathlib import Path
-          settings = Path(os.environ["TEXEL_ROOT"]) / "Texel/Views/AppViews.swift"
+          settings = Path(os.environ["TEXEL_ROOT"]) / "Texel/Views/SystemFilesView.swift"
           source = settings.read_text()
-          anchor = '''                    NavigationLink { RetroAchievementsSettingsView() } label: { Label("RetroAchievements", systemImage: "trophy") }
-                        .accessibilityIdentifier("settings.retroAchievements")'''
+          anchor = '''            Section {
+                          Text("Texel never includes or downloads these files. Dump them from consoles you own, then add them here. Most games run without any of them.")
+                              .font(.footnote).foregroundStyle(.secondary)
+                      }'''
           addition = anchor + '''
-                    NavigationLink { XeniOSXeFuSettingsView() } label: { Label("Xbox original", systemImage: "externaldrive") }
-                        .accessibilityIdentifier("settings.xboxOriginal")'''
+                      Section("Xbox original") {
+                          NavigationLink {
+                              XeniOSXeFuSettingsView()
+                          } label: {
+                              VStack(alignment: .leading, spacing: 2) {
+                                  Text("Xbox original compatibility files")
+                                  Text("Install the Compatibility folder from your own Xbox 360 hard drive.")
+                                      .font(.caption)
+                                      .foregroundStyle(.secondary)
+                              }
+                          }
+                          .accessibilityIdentifier("systemFiles.xboxOriginal")
+                      }'''
           if source.count(anchor) != 1:
-              raise SystemExit("Could not uniquely locate SettingsView's RetroAchievements navigation row.")
-          settings.write_text(source.replace(anchor, addition, 1))
-          print("Connected Xbox original XeFu settings to Texel SettingsView.")
+              raise SystemExit("Could not uniquely locate the SystemFilesView introductory section.")
+          source = source.replace(anchor, addition, 1)
+          settings.write_text(source)
+          print("Connected Xbox original XeFu setup inside Settings > System files.")
           PY
 
       - name: Apply isolated Xbox 360 ZAR integration to Texel source
