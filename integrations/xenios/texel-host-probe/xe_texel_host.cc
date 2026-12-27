@@ -207,7 +207,7 @@ static bool xe_texel_install_profile_callbacks(xe_texel_session* session) {
   return true;
 }
 
-extern "C" uint32_t xe_texel_abi_version(void) { return 3; }
+extern "C" uint32_t xe_texel_abi_version(void) { return 4; }
 
 extern "C" xe_texel_result xe_texel_session_create(
     const char* command_line, const char* storage_path,
@@ -218,6 +218,10 @@ extern "C" xe_texel_result xe_texel_session_create(
   }
   *out_session = nullptr;
   try {
+    // Keep XeniOS' native XeFu resolver and Texel's persistent emulator data
+    // on the same storage root, including when the compatibility installer runs
+    // before a game session has been initialized.
+    cvars::storage_root = std::filesystem::path(storage_path);
     auto session = std::make_unique<xe_texel_session>();
     session->emulator = std::make_unique<xe::Emulator>(
         std::filesystem::path(command_line ? command_line : ""),
