@@ -466,6 +466,7 @@ jobs:
           echo "Fresh XeniOS framework and Swift adapter sources staged in Texel."
           # Expose the already-compiled XeFu installer in Texel's real Settings navigation.
           python3 - <<'PY'
+          import os
           from pathlib import Path
           settings = Path(os.environ["TEXEL_ROOT"]) / "Texel/Views/AppViews.swift"
           source = settings.read_text()
