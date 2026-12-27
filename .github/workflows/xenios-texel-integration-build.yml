@@ -464,6 +464,21 @@ jobs:
           cp integrations/xenios/texel-adapter/XeniOSVideoDiagnostics.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/XeniOSXeFuSettingsView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           echo "Fresh XeniOS framework and Swift adapter sources staged in Texel."
+          # Expose the already-compiled XeFu installer in Texel's real Settings navigation.
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path(os.environ["TEXEL_ROOT"]) / "Texel/Views/AppViews.swift"
+          source = settings.read_text()
+          anchor = '''                    NavigationLink { RetroAchievementsSettingsView() } label: { Label("RetroAchievements", systemImage: "trophy") }
+                        .accessibilityIdentifier("settings.retroAchievements")'''
+          addition = anchor + '''
+                    NavigationLink { XeniOSXeFuSettingsView() } label: { Label("Xbox original", systemImage: "externaldrive") }
+                        .accessibilityIdentifier("settings.xboxOriginal")'''
+          if source.count(anchor) != 1:
+              raise SystemExit("Could not uniquely locate SettingsView's RetroAchievements navigation row.")
+          settings.write_text(source.replace(anchor, addition, 1))
+          print("Connected Xbox original XeFu settings to Texel SettingsView.")
+          PY
 
       - name: Apply isolated Xbox 360 ZAR integration to Texel source
         shell: bash
