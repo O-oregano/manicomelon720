@@ -17,7 +17,7 @@ enum XeniOSVideoDiagnostics {
         ----------------------------------------
 
         """
-        try? header.data(using: .utf8)?.write(to: fileURL, options: .atomic)
+        append(header.trimmingCharacters(in: .newlines))
     }
 
     static func append(_ message: String) {
@@ -30,6 +30,7 @@ enum XeniOSVideoDiagnostics {
             let handle = try FileHandle(forWritingTo: fileURL)
             try handle.seekToEnd()
             try handle.write(contentsOf: data)
+            try handle.synchronize()
             try handle.close()
         } catch {
             // Diagnostics must never interfere with launching or playing a game.
