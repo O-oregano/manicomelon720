@@ -22,7 +22,8 @@ enum {
   XE_TEXEL_XEFU_SUCCESS = 0,
   XE_TEXEL_XEFU_CANCELLED = 1,
   XE_TEXEL_XEFU_NOT_XEFU = 2,
-  XE_TEXEL_XEFU_COPY_FAILED = 3
+  XE_TEXEL_XEFU_COPY_FAILED = 3,
+  XE_TEXEL_XEFU_BUSY = 4
 };
 
 // Set the same persistent root passed to xe_texel_session_create. XeFu lives in <root>/xefu.
