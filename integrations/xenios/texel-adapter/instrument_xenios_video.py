@@ -364,6 +364,7 @@ static void TexelIOSWindowDiagnostic(const char* event, NSString* detail) {
     @try {
       [file seekToEndOfFile];
       [file writeData:data];
+      [file synchronizeFile];
     } @catch (NSException* exception) {
       NSLog(@"Texel window diagnostic write failed: %@", exception);
     } @finally {
