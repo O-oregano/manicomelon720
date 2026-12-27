@@ -77,7 +77,7 @@ void ClearActiveCancel() {
   }
 
   SetActiveCancel(cancel_);
-  InstallIOSXeFuAsync(
+  xe::ui::InstallIOSXeFuAsync(
       urls, cancel_,
       ^(int percent) {
         if (progress_callback_) {
