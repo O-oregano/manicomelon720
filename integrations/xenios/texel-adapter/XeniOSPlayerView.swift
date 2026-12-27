@@ -2,8 +2,9 @@ import OSLog
 import SwiftUI
 import UIKit
 
-/// Dedicated Texel player for Xbox 360 titles. The game file has already been copied
-/// into Texel's Documents/Games library by GameImporter.
+/// Dedicated Texel player for XeniOS Xbox titles. XeniOS' native LaunchPath inspects
+/// the game content and routes Xbox 360 normally or original Xbox through XeFu.
+/// The game file has already been copied into Texel's Documents/Games library by GameImporter.
 struct XeniOSPlayerView: View {
     let game: Game
     @Environment(LibraryStore.self) private var library
