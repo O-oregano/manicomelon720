@@ -17,22 +17,15 @@ jobs:
     steps:
       - name: Checkout integration repository
         uses: actions/checkout@v4
-      - name: Download pinned Texel source and inspect system files UI
+      - name: Download pinned Texel source and inspect exact SystemFilesView body
         shell: bash
         run: |
           set -euo pipefail
           git clone --filter=blob:none https://git.intrapixel.com/texel/Texel.git "$RUNNER_TEMP/Texel"
           git -C "$RUNNER_TEMP/Texel" checkout adb03092da2fec7919fa73d64512d538eb02097a
-          echo "===== System files references ====="
-          grep -R -n -i -E -C 8 'system files|systemfiles|firmware|bios|console keys' "$RUNNER_TEMP/Texel/Texel" --include='*.swift' || true
-          echo "===== SystemFilesView.swift ====="
-          sed -n '1,280p' "$RUNNER_TEMP/Texel/Texel/Views/SystemFilesView.swift"
-          echo "===== References to SystemFilesView ====="
-          grep -R -n -E -C 8 'SystemFilesView|systemFiles' "$RUNNER_TEMP/Texel/Texel" --include='*.swift' || true
-          echo "===== Related system settings views ====="
-          for file in "$RUNNER_TEMP/Texel/Texel/Views/VitaSystemSettings.swift" "$RUNNER_TEMP/Texel/Texel/Import/VitaSystemFiles.swift"; do
-            if [ -f "$file" ]; then
-              echo "===== $file ====="
-              sed -n '1,240p' "$file"
-            fi
-          done
+          echo "===== SystemFilesView lines 420-525 ====="
+          sed -n '420,525p' "$RUNNER_TEMP/Texel/Texel/Views/SystemFilesView.swift"
+          echo "===== SystemFilesView imports and model declarations ====="
+          sed -n '1,100p' "$RUNNER_TEMP/Texel/Texel/Views/SystemFilesView.swift"
+          echo "===== AppViews system files menu context ====="
+          sed -n '260,280p' "$RUNNER_TEMP/Texel/Texel/Views/AppViews.swift"
