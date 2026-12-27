@@ -1042,3 +1042,156 @@ sdl_text = sdl_text.replace(anchor, replacement, 1)
 
 sdl_source.write_text(sdl_text)
 print("Installed SDL3 Bluetooth controller discovery, button, axis, and XInput diagnostics.")
+
+
+// Instrument the original-Xbox XeFu dispatch and the full in-process relaunch.
+// These events go to the same exportable Texel diagnostics file as the iOS host.
+from pathlib import Path as _Path
+
+_emulator = _Path("xenios/src/xenia/emulator.cc")
+_emulator_text = _emulator.read_text()
+
+_decl_anchor = '#include "xenia/emulator.h"'
+_decl = _decl_anchor + '\n\nextern "C" void TexelIOSWindowDiagnosticCString(const char*, const char*);'
+if _emulator_text.count(_decl_anchor) != 1:
+    raise SystemExit("Could not uniquely locate emulator diagnostic declaration point")
+if "TexelIOSWindowDiagnosticCString(const char*, const char*)" not in _emulator_text:
+    _emulator_text = _emulator_text.replace(_decl_anchor, _decl, 1)
+
+_launch_anchor = """  const auto launcher_info = xe::filesystem::GetInfo(launcher);
+  if (!launcher_info ||
+      launcher_info->type != xe::filesystem::FileInfo::Type::kFile) {"""
+_launch_replacement = """  const auto launcher_info = xe::filesystem::GetInfo(launcher);
+  const std::string xefu_detail =
+      "requested_xbe=" + std::string(xbe_name) +
+      "; selected_launcher=" + xe::path_to_utf8(launcher.filename()) +
+      "; launcher_path=" + xe::strip_pii(xe::path_to_utf8(launcher)) +
+      "; xefu_root=" + xe::strip_pii(xe::path_to_utf8(xefu_path())) +
+      "; launcher_exists=" + (launcher_info ? "true" : "false");
+  TexelIOSWindowDiagnosticCString("xenios_xefu_launcher_selected",
+                                  xefu_detail.c_str());
+  if (!launcher_info ||
+      launcher_info->type != xe::filesystem::FileInfo::Type::kFile) {"""
+if _emulator_text.count(_launch_anchor) != 1:
+    raise SystemExit("Could not uniquely locate LaunchXboxOriginal XeFu launcher selection")
+_emulator_text = _emulator_text.replace(_launch_anchor, _launch_replacement, 1)
+
+_relaunch_anchor = """  XELOGI(
+      "RelaunchTitle: starting full in-process relaunch, target={}, module={}, "
+      "package={}",
+      xe::strip_pii(host_path), launch_module, package_path);
+
+  // Tell WaitUntilExit not to fire on_exit when main thread dies."""
+_relaunch_replacement = """  XELOGI(
+      "RelaunchTitle: starting full in-process relaunch, target={}, module={}, "
+      "package={}",
+      xe::strip_pii(host_path), launch_module, package_path);
+  const std::string relaunch_detail =
+      "request=" + std::to_string(request) +
+      "; target=" + xe::strip_pii(host_path) +
+      "; module=" + launch_module +
+      "; package=" + xe::strip_pii(package_path) +
+      "; launch_flags=" + std::to_string(launch_flags) +
+      "; keep_xbox_game=" + (keep_xbox_game ? "true" : "false");
+  TexelIOSWindowDiagnosticCString("xenios_relaunch_begin",
+                                  relaunch_detail.c_str());
+
+  // Tell WaitUntilExit not to fire on_exit when main thread dies."""
+if _emulator_text.count(_relaunch_anchor) != 1:
+    raise SystemExit("Could not uniquely locate RelaunchTitle begin")
+_emulator_text = _emulator_text.replace(_relaunch_anchor, _relaunch_replacement, 1)
+
+_shutdown_anchor = """  Shutdown();
+  // After Shutdown() closes the title, which reads the game while it's open."""
+_shutdown_replacement = """  Shutdown();
+  TexelIOSWindowDiagnosticCString("xenios_relaunch_shutdown_complete",
+                                  "Emulator::Shutdown returned during relaunch");
+  // After Shutdown() closes the title, which reads the game while it's open."""
+if _emulator_text.count(_shutdown_anchor) != 1:
+    raise SystemExit("Could not uniquely locate relaunch Shutdown completion")
+_emulator_text = _emulator_text.replace(_shutdown_anchor, _shutdown_replacement, 1)
+
+_subsystems_anchor = """  if (const X_STATUS result = SetupSubsystems(); XFAILED(result)) {
+    XELOGE("RelaunchTitle: setting up subsystems failed: {:08X}", result);
+    fail();
+    return;
+  }
+
+  const std::string launch_package ="""
+_subsystems_replacement = """  if (const X_STATUS result = SetupSubsystems(); XFAILED(result)) {
+    const std::string detail = "SetupSubsystems failed; status=" +
+        std::to_string(static_cast<int32_t>(result));
+    TexelIOSWindowDiagnosticCString("xenios_relaunch_subsystems_failed",
+                                    detail.c_str());
+    XELOGE("RelaunchTitle: setting up subsystems failed: {:08X}", result);
+    fail();
+    return;
+  }
+  TexelIOSWindowDiagnosticCString("xenios_relaunch_subsystems_ready",
+                                  "SetupSubsystems returned success after relaunch");
+
+  const std::string launch_package ="""
+if _emulator_text.count(_subsystems_anchor) != 1:
+    raise SystemExit("Could not uniquely locate relaunch SetupSubsystems result")
+_emulator_text = _emulator_text.replace(_subsystems_anchor, _subsystems_replacement, 1)
+
+_launch_again_anchor = """  XELOGI("RelaunchTitle: launching '{}'",
+         xe::strip_pii(xe::path_to_utf8(launch_target)));
+  if (const X_STATUS result = LaunchPath(launch_target, launch_package);
+      XFAILED(result)) {
+    XELOGE("RelaunchTitle: launching '{}' failed: {:08X}",
+           xe::strip_pii(xe::path_to_utf8(launch_target)), result);
+    fail();
+    return;
+  }
+
+  relaunching_ = false;
+  XELOGI("RelaunchTitle: relaunch complete");"""
+_launch_again_replacement = """  XELOGI("RelaunchTitle: launching '{}'",
+         xe::strip_pii(xe::path_to_utf8(launch_target)));
+  const std::string launch_again_detail =
+      "target=" + xe::strip_pii(xe::path_to_utf8(launch_target)) +
+      "; module=" + launch_module +
+      "; package=" + xe::strip_pii(launch_package);
+  TexelIOSWindowDiagnosticCString("xenios_relaunch_launchpath_begin",
+                                  launch_again_detail.c_str());
+  if (const X_STATUS result = LaunchPath(launch_target, launch_package);
+      XFAILED(result)) {
+    const std::string detail = "LaunchPath failed after relaunch; status=" +
+        std::to_string(static_cast<int32_t>(result));
+    TexelIOSWindowDiagnosticCString("xenios_relaunch_launchpath_failed",
+                                    detail.c_str());
+    XELOGE("RelaunchTitle: launching '{}' failed: {:08X}",
+           xe::strip_pii(xe::path_to_utf8(launch_target)), result);
+    fail();
+    return;
+  }
+
+  relaunching_ = false;
+  TexelIOSWindowDiagnosticCString("xenios_relaunch_complete",
+                                  "RelaunchTitle completed; relaunching=false");
+  XELOGI("RelaunchTitle: relaunch complete");"""
+if _emulator_text.count(_launch_again_anchor) != 1:
+    raise SystemExit("Could not uniquely locate relaunch LaunchPath result")
+_emulator_text = _emulator_text.replace(_launch_again_anchor, _launch_again_replacement, 1)
+
+_fail_anchor = """  auto fail = [this, request]() {
+    if (request == relaunch_requests_.load()) {
+      ResetTitle();
+      on_relaunch_failed();
+    }
+  };"""
+_fail_replacement = """  auto fail = [this, request]() {
+    if (request == relaunch_requests_.load()) {
+      TexelIOSWindowDiagnosticCString("xenios_relaunch_failed",
+                                      "Relaunch failure handler invoked; title will reset");
+      ResetTitle();
+      on_relaunch_failed();
+    }
+  };"""
+if _emulator_text.count(_fail_anchor) != 1:
+    raise SystemExit("Could not uniquely locate relaunch failure handler")
+_emulator_text = _emulator_text.replace(_fail_anchor, _fail_replacement, 1)
+
+_emulator.write_text(_emulator_text)
+print("Installed original-Xbox XeFu selection and in-process relaunch diagnostics.")
