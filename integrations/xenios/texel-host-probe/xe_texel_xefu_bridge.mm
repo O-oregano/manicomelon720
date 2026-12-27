@@ -30,7 +30,7 @@ void ClearActiveCancel() {
 
 @interface XeTexelXeFuPickerDelegate : NSObject<UIDocumentPickerDelegate> {
  @private
-  __unsafe_unretained UIViewController* presenter_;
+  UIViewController* presenter_;
   xe_texel_xefu_progress_callback progress_callback_;
   xe_texel_xefu_completion_callback completion_callback_;
   void* callback_context_;
@@ -53,7 +53,7 @@ void ClearActiveCancel() {
                           context:(void*)context {
   self = [super init];
   if (self) {
-    presenter_ = presenter;
+    presenter_ = [presenter retain];
     progress_callback_ = progress;
     completion_callback_ = completion;
     callback_context_ = context;
@@ -86,15 +86,15 @@ void ClearActiveCancel() {
       },
       ^(void (^answer)(BOOL replace)) {
         UIAlertController* alert = [UIAlertController
-            alertControllerWithTitle:@"Replace compatibility files?"
-                               message:@"An Xbox original compatibility installation already exists. Replace it with the selected files?"
+            alertControllerWithTitle:@"¿Reemplazar archivos de compatibilidad?"
+                               message:@"Ya existe una instalación de Xbox original. ¿Quieres reemplazarla con los archivos seleccionados?"
                         preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel"
+        [alert addAction:[UIAlertAction actionWithTitle:@"Cancelar"
                                                   style:UIAlertActionStyleCancel
                                                 handler:^(__unused UIAlertAction* action) {
                                                   answer(NO);
                                                 }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Replace"
+        [alert addAction:[UIAlertAction actionWithTitle:@"Reemplazar"
                                                   style:UIAlertActionStyleDestructive
                                                 handler:^(__unused UIAlertAction* action) {
                                                   answer(YES);
@@ -137,6 +137,7 @@ void ClearActiveCancel() {
   if (cancel_) {
     cancel_->store(true);
   }
+  [presenter_ release];
   [super dealloc];
 }
 
