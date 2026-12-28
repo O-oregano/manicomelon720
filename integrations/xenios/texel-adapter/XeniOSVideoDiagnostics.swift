@@ -1,5 +1,7 @@
+import Darwin
 import Foundation
 import GameController
+import UIKit
 
 /// On-device diagnostic file for users who cannot attach Xcode or macOS Console.
 enum XeniOSVideoDiagnostics {
