@@ -7,6 +7,7 @@ on:
       - feature/texel-xbox-library-integration
     paths:
       - ".github/workflows/texel-build35-preflight.yml"
+      - "integrations/xenios/texel-adapter/audit_texel_build35.py"
 
 permissions:
   contents: read
@@ -55,10 +56,21 @@ jobs:
           echo "Console controller model declarations:"
           grep -nE 'enum |struct |case ' "$TEXEL_ROOT/Texel/Mapping/Models/ConsoleControllerModels.swift" | head -100
 
-      - name: Upload verified source snapshot for the next integration stage
+      - name: Run read-only Texel build35 integration audit
+        shell: bash
+        env:
+          TEXEL_ROOT: ${{ env.TEXEL_ROOT }}
+        run: |
+          set -euo pipefail
+          python3 integrations/xenios/texel-adapter/audit_texel_build35.py > "$RUNNER_TEMP/texel-build35-integration-source-audit.txt"
+          test -s "$RUNNER_TEMP/texel-build35-integration-source-audit.txt"
+          echo "Audit report lines: $(wc -l < "$RUNNER_TEMP/texel-build35-integration-source-audit.txt")"
+
+      - name: Upload verified source snapshot and audit report for the next integration stage
         uses: actions/upload-artifact@v4
         with:
           name: texel-plus-build35-source-preflight
           path: |
             ${{ runner.temp }}/texel-plus-build35.zip
+            ${{ runner.temp }}/texel-build35-integration-source-audit.txt
           retention-days: 7
