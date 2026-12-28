@@ -149,7 +149,8 @@ final class XeniOSCore {
     func initialize(useInterpreter: Bool = false) throws {
         guard let session, attached, !initialized else { throw CoreError.invalidState }
         Self.videoLogger.notice("Initializing XeniOS; interpreter=\(useInterpreter, privacy: .public)")
-        XeniOSVideoDiagnostics.append("stage=initialize_begin backend=\(useInterpreter ? \"interpreter\" : \"arm64_jit\")")
+        let backendName = useInterpreter ? "interpreter" : "arm64_jit"
+        XeniOSVideoDiagnostics.append("stage=initialize_begin backend=\\(backendName)")
         let result = initializeSession(session, useInterpreter ? 1 : 0)
         XeniOSVideoDiagnostics.append("Swift: C ABI initialize returned \(result)")
         guard result == 0 else { throw CoreError.engineFailure("engine initialization", result) }
