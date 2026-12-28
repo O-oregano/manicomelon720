@@ -1,0 +1,43 @@
+name: Texel+ build35 integration source audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-build35-integration-points:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout isolated integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/texel-xbox-library-integration
+
+      - name: Download and extract exact Texel+ build35 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://www.dropbox.com/scl/fi/t6wx0lwsgbx70js371gym/Texel-v1.0.10-plus-35.zip?rlkey=pjvepqln616k512w6itzpmf8d&st=7g37ap94&dl=1"
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 5 "$URL" -o "$RUNNER_TEMP/texel.zip"
+          unzip -q "$RUNNER_TEMP/texel.zip" -d "$RUNNER_TEMP/source"
+          PROJECT="$(find "$RUNNER_TEMP/source" -type d -name Texel.xcodeproj -print -quit)"
+          test -n "$PROJECT"
+          TEXEL_ROOT="$(dirname "$PROJECT")"
+          echo "TEXEL_ROOT=$TEXEL_ROOT" >> "$GITHUB_ENV"
+          echo "Verified source root: $TEXEL_ROOT"
+
+      - name: Inspect real build35 integration points (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 integrations/xenios/texel-adapter/audit_texel_build35.py | tee "$RUNNER_TEMP/texel-build35-source-audit.txt"
+
+      - name: Upload source audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-build35-integration-source-audit
+          path: ${{ runner.temp }}/texel-build35-source-audit.txt
+          retention-days: 7
