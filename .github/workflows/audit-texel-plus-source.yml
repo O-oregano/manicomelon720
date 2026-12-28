@@ -84,6 +84,75 @@ jobs:
           PY
           cp audit/Texel-v1.0.10-plus-35.zip audit/ 2>/dev/null || true
 
+      - name: Collect relevant source files for code review
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, zipfile
+
+          root = Path("audit/source")
+          out = Path("audit/texel-plus-source-selected.zip")
+          allowed = {
+              ".swift", ".h", ".hh", ".hpp", ".hxx", ".c", ".cc", ".cpp",
+              ".cxx", ".m", ".mm", ".metal", ".pbxproj", ".plist",
+              ".entitlements", ".xcconfig", ".xcscheme", ".storyboard",
+              ".xib", ".strings", ".stringsdict", ".modulemap", ".def",
+              ".inc", ".inl", ".cmake", ".sh", ".py", ".rb", ".yml",
+              ".yaml", ".json", ".toml", ".xml", ".patch", ".diff"
+          }
+          special = {
+              "Package.swift", "Podfile", "Cartfile", "Makefile",
+              "CMakeLists.txt", "project.yml", "Package.resolved"
+          }
+          excluded_parts = {
+              ".git", "DerivedData", "build", "Build", "Carthage",
+              ".build", "node_modules", "Pods"
+          }
+          selected = []
+          total = 0
+          skipped_large = []
+          for p in sorted(root.rglob("*")):
+              if not p.is_file() or any(part in excluded_parts for part in p.parts):
+                  continue
+              if p.suffix.lower() not in allowed and p.name not in special:
+                  continue
+              size = p.stat().st_size
+              if size > 5 * 1024 * 1024 or total + size > 150 * 1024 * 1024:
+                  skipped_large.append({"path": str(p.relative_to(root)), "bytes": size})
+                  continue
+              selected.append(p)
+              total += size
+
+          with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+              for p in selected:
+                  z.write(p, p.relative_to(root))
+          report = {
+              "selected_files": len(selected),
+              "selected_uncompressed_bytes": total,
+              "archive_bytes": out.stat().st_size,
+              "skipped_large_files": skipped_large,
+              "extensions": sorted({p.suffix.lower() for p in selected})
+          }
+          Path("audit/SELECTED-SOURCE-REPORT.json").write_text(
+              json.dumps(report, indent=2), encoding="utf-8"
+          )
+          print(json.dumps(report, indent=2))
+          if not selected:
+              raise SystemExit("No source files selected; refusing empty review artifact")
+          PY
+
+      - name: Upload selected source for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-plus-1.0.10-build35-selected-source
+          path: |
+            audit/texel-plus-source-selected.zip
+            audit/SELECTED-SOURCE-REPORT.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload audit bundle
         uses: actions/upload-artifact@v4
         with:
