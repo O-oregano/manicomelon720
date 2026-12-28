@@ -132,7 +132,7 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
                 try engine.attach(surface: surface, viewController: viewController)
                 videoLogger.notice("Stage complete: surface attached")
                 XeniOSVideoDiagnostics.append("Swift: surface attached")
-                try engine.initialize()
+                try engine.initialize(useInterpreter: true)
                 videoLogger.notice("Stage complete: engine initialized")
                 XeniOSVideoDiagnostics.append("Swift: engine initialized")
                 try engine.launch(gameURL: gameURL)
