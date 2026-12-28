@@ -12,7 +12,7 @@ if "#include <mutex>" not in text:
 
 helper_anchor = """#endif
 
-DEFINE_bool(metal_presenter_force_10bpc"""
+DEFINE_bool(metal_presenter_use_metalfx"""
 helper = r'''#endif
 
 // Texel diagnostic log is written inside the app's Documents directory so it
@@ -50,7 +50,7 @@ static void TexelVideoDiagnostic(const char* event, NSString* detail) {
   }
 }
 
-DEFINE_bool(metal_presenter_force_10bpc'''
+DEFINE_bool(metal_presenter_use_metalfx'''
 if text.count(helper_anchor) != 1:
     raise SystemExit("Could not uniquely locate Metal presenter diagnostic helper insertion point")
 text = text.replace(helper_anchor, helper, 1)
