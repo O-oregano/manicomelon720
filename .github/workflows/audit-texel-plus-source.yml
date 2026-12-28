@@ -1,0 +1,95 @@
+name: Audit Texel+ source archive
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: texel-plus-source-audit
+  cancel-in-progress: true
+
+jobs:
+  inspect:
+    name: Download and inventory Texel+ 1.0.10 build 35
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download source archive from Dropbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit/source
+          curl --fail --location --retry 3 --retry-delay 2 \
+            'https://www.dropbox.com/scl/fi/t6wx0lwsgbx70js371gym/Texel-v1.0.10-plus-35.zip?rlkey=pjvepqln616k512w6itzpmf8d&st=7g37ap94&dl=1' \
+            --output audit/Texel-v1.0.10-plus-35.zip
+          test -s audit/Texel-v1.0.10-plus-35.zip
+          echo "Archive bytes: $(stat -c%s audit/Texel-v1.0.10-plus-35.zip)"
+          unzip -tq audit/Texel-v1.0.10-plus-35.zip
+
+      - name: Extract and inventory source
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q audit/Texel-v1.0.10-plus-35.zip -d audit/source
+          python3 - <<'PY'
+          from pathlib import Path
+          from collections import Counter
+          import json
+
+          root = Path("audit/source")
+          files = [p for p in root.rglob("*") if p.is_file()]
+          ext = Counter((p.suffix.lower() or "[no extension]") for p in files)
+          total = sum(p.stat().st_size for p in files)
+          lines = [
+              "# Texel+ 1.0.10 build 35 — source inventory",
+              "",
+              f"- Files: {len(files)}",
+              f"- Extracted bytes: {total}",
+              "",
+              "## File types",
+              "",
+          ]
+          lines += [f"- {k}: {v}" for k, v in ext.most_common()]
+          lines += ["", "## Project/build manifests", ""]
+          patterns = {
+              "Xcode projects": "*.xcodeproj/project.pbxproj",
+              "Swift packages": "Package.swift",
+              "Podfiles": "Podfile",
+              "Package manifests": "Package.resolved",
+              "Project specs": "project.yml",
+              "CMake": "CMakeLists.txt",
+              "Gradle": "build.gradle",
+              "Workflows": ".github/workflows/*.yml",
+          }
+          for label, pattern in patterns.items():
+              matches = sorted(root.rglob(pattern))
+              lines.append(f"### {label}")
+              lines.extend(f"- {p.relative_to(root)}" for p in matches)
+              if not matches:
+                  lines.append("- None found")
+              lines.append("")
+          lines += ["## Source tree (first 12,000 paths)", ""]
+          lines.extend(f"- {p.relative_to(root)}" for p in sorted(files)[:12000])
+          Path("audit/SOURCE-INVENTORY.md").write_text("\n".join(lines), encoding="utf-8")
+          Path("audit/file-manifest.json").write_text(
+              json.dumps(
+                  [{"path": str(p.relative_to(root)), "bytes": p.stat().st_size}
+                   for p in sorted(files)],
+                  indent=2
+              ),
+              encoding="utf-8"
+          )
+          PY
+          cp audit/Texel-v1.0.10-plus-35.zip audit/ 2>/dev/null || true
+
+      - name: Upload audit bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-plus-1.0.10-build35-source-audit
+          path: |
+            audit/SOURCE-INVENTORY.md
+            audit/file-manifest.json
+          if-no-files-found: error
+          retention-days: 14
