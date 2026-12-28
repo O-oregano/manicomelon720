@@ -3,6 +3,7 @@ import GameController
 
 /// On-device diagnostic file for users who cannot attach Xcode or macOS Console.
 enum XeniOSVideoDiagnostics {
+    private static let writeLock = NSLock()
     static var fileURL: URL {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return documents.appendingPathComponent("XeniOS-video-diagnostics.log")
@@ -18,15 +19,17 @@ enum XeniOSVideoDiagnostics {
 
         """
         append(header.trimmingCharacters(in: .newlines))
+        XeniOSRuntimeWatchdog.shared.start()
     }
 
     static func append(_ message: String) {
         guard let data = (message + "\n").data(using: .utf8) else { return }
-        if !FileManager.default.fileExists(atPath: fileURL.path) {
-            try? data.write(to: fileURL, options: .atomic)
-            return
-        }
+        writeLock.lock()
+        defer { writeLock.unlock() }
         do {
+            if !FileManager.default.fileExists(atPath: fileURL.path) {
+                FileManager.default.createFile(atPath: fileURL.path, contents: nil)
+            }
             let handle = try FileHandle(forWritingTo: fileURL)
             try handle.seekToEnd()
             try handle.write(contentsOf: data)
@@ -196,5 +199,79 @@ final class XeniOSControllerDiagnostics: NSObject {
 
     private func axis(_ value: Float) -> String {
         String(format: "%.2f", value)
+    }
+}
+
+
+/// Periodically records process liveness and memory so the last durable entry
+/// survives an abrupt LiveContainer termination or an iOS memory kill.
+private final class XeniOSRuntimeWatchdog {
+    static let shared = XeniOSRuntimeWatchdog()
+
+    private let queue = DispatchQueue(label: "Texel.XeniOS.RuntimeDiagnostics", qos: .utility)
+    private var timer: DispatchSourceTimer?
+    private var observers: [NSObjectProtocol] = []
+
+    private init() {}
+
+    func start() {
+        guard timer == nil else { return }
+
+        let center = NotificationCenter.default
+        for name in [
+            UIApplication.didReceiveMemoryWarningNotification,
+            UIApplication.willResignActiveNotification,
+            UIApplication.didEnterBackgroundNotification,
+            UIApplication.willEnterForegroundNotification,
+            UIApplication.didBecomeActiveNotification
+        ] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { notification in
+                XeniOSVideoDiagnostics.append(
+                    "runtime_lifecycle event=\(notification.name.rawValue) timestamp=\(ISO8601DateFormatter().string(from: Date()))"
+                )
+            })
+        }
+
+        let source = DispatchSource.makeTimerSource(queue: queue)
+        source.schedule(deadline: .now() + .seconds(1), repeating: .seconds(2), leeway: .milliseconds(250))
+        source.setEventHandler { [weak self] in self?.recordSnapshot() }
+        timer = source
+        source.resume()
+        XeniOSVideoDiagnostics.append("runtime_watchdog_started interval_seconds=2")
+    }
+
+    private func recordSnapshot() {
+        var info = mach_task_basic_info()
+        var count = mach_msg_type_number_t(
+            MemoryLayout<mach_task_basic_info>.size / MemoryLayout<natural_t>.size
+        )
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { rebound in
+                task_info(
+                    mach_task_self_,
+                    task_flavor_t(MACH_TASK_BASIC_INFO),
+                    rebound,
+                    &count
+                )
+            }
+        }
+
+        if result == KERN_SUCCESS {
+            let residentMB = Double(info.resident_size) / 1_048_576.0
+            let virtualMB = Double(info.virtual_size) / 1_048_576.0
+            XeniOSVideoDiagnostics.append(
+                String(
+                    format: "runtime_heartbeat uptime=%.1f resident_mb=%.1f virtual_mb=%.1f thread_count=%d",
+                    ProcessInfo.processInfo.systemUptime,
+                    residentMB,
+                    virtualMB,
+                    Int(info.suspend_count)
+                )
+            )
+        } else {
+            XeniOSVideoDiagnostics.append(
+                "runtime_heartbeat uptime=\(ProcessInfo.processInfo.systemUptime) task_info_error=\(result)"
+            )
+        }
     }
 }
