@@ -15,6 +15,7 @@ on:
       - feature/xenios-controller-os-diagnostics
       - feature/xenios-profile-keyboard-bridge
       - feature/texel-xenios-full-integration
+      - audit/xenios-2.4.9-upgrade-candidate
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
@@ -108,7 +109,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: xenios-jp/XeniOS
-          ref: ab7a8608fc9953f947c94114650cd7b50df20c10
+          ref: c746871b762dc5464e6cfdddca658ea945dac78b
           path: xenios
           fetch-depth: 0
           submodules: false
