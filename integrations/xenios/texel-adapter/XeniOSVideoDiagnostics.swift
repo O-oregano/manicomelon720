@@ -263,7 +263,7 @@ private final class XeniOSRuntimeWatchdog {
             let virtualMB = Double(info.virtual_size) / 1_048_576.0
             XeniOSVideoDiagnostics.append(
                 String(
-                    format: "runtime_heartbeat uptime=%.1f resident_mb=%.1f virtual_mb=%.1f thread_count=%d",
+                    format: "runtime_heartbeat uptime=%.1f resident_mb=%.1f virtual_mb=%.1f suspend_count=%d",
                     ProcessInfo.processInfo.systemUptime,
                     residentMB,
                     virtualMB,
