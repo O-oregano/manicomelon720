@@ -360,4 +360,117 @@ replace_once(
     "XThread guest execute completion",
 )
 
-print("Installed XeFu dispatch, XEX load, kernel module, and guest-thread boot diagnostics.")
+# 6. Trace XeFu's transition from the kernel launcher into user-mode fibers.
+usermode = ROOT / "kernel/xboxkrnl/xboxkrnl_usermode.cc"
+declare_logger(usermode)
+replace_once(
+    usermode,
+    """dword_result_t KeCreateUserMode_entry(dword_t unknown, lpvoid_t descriptor,
+                                      const ppc_context_t& context) {
+  // User code runs on its own host fibers, so the backend has to keep their""",
+    """dword_result_t KeCreateUserMode_entry(dword_t unknown, lpvoid_t descriptor,
+                                      const ppc_context_t& context) {
+  TexelIOSWindowDiagnosticCString(
+      "xenios_xefu_ke_create_user_mode_begin",
+      ("descriptor=" + std::to_string(descriptor.guest_address())).c_str());
+  // User code runs on its own host fibers, so the backend has to keep their""",
+    "KeCreateUserMode entry",
+)
+replace_once(
+    usermode,
+    """  context->processor->set_code_fault_hook(&UserModeCodeFault);
+  return X_STATUS_SUCCESS;
+}""",
+    """  context->processor->set_code_fault_hook(&UserModeCodeFault);
+  TexelIOSWindowDiagnosticCString(
+      "xenios_xefu_ke_create_user_mode_complete",
+      "user page table, dynamic code, syscall and fault hooks enabled");
+  return X_STATUS_SUCCESS;
+}""",
+    "KeCreateUserMode success",
+)
+replace_once(
+    usermode,
+    """dword_result_t KeEnterUserMode_entry(lpvoid_t user_context, dword_t handler,
+                                     lpvoid_t nonvolatile_save, dword_t unknown,
+                                     const ppc_context_t& context) {
+  XThread* thread = XThread::GetCurrentThread();""",
+    """dword_result_t KeEnterUserMode_entry(lpvoid_t user_context, dword_t handler,
+                                     lpvoid_t nonvolatile_save, dword_t unknown,
+                                     const ppc_context_t& context) {
+  TexelIOSWindowDiagnosticCString(
+      "xenios_xefu_ke_enter_user_mode_begin",
+      ("user_context=" + std::to_string(user_context.guest_address()) +
+       "; handler=" + std::to_string(uint32_t(handler))).c_str());
+  XThread* thread = XThread::GetCurrentThread();""",
+    "KeEnterUserMode entry",
+)
+replace_once(
+    usermode,
+    """  const uint32_t entry_address = xe::load_and_swap<uint32_t>(p + kContextIar);
+  if (!guest_context->r[1]) {""",
+    """  const uint32_t entry_address = xe::load_and_swap<uint32_t>(p + kContextIar);
+  TexelIOSWindowDiagnosticCString(
+      "xenios_xefu_ke_enter_user_mode_context",
+      ("entry=" + std::to_string(entry_address) +
+       "; stack=" + std::to_string(uint32_t(guest_context->r[1])) +
+       "; handler=" + std::to_string(uint32_t(handler))).c_str());
+  if (!guest_context->r[1]) {""",
+    "KeEnterUserMode context",
+)
+replace_once(
+    usermode,
+    """    target->fiber->Restart();
+  }
+  user_mode->running = target;""",
+    """    TexelIOSWindowDiagnosticCString(
+        "xenios_xefu_user_fiber_restart",
+        ("entry=" + std::to_string(entry_address)).c_str());
+    target->fiber->Restart();
+  }
+  user_mode->running = target;""",
+    "XeFu user fiber restart",
+)
+replace_once(
+    usermode,
+    """    thread->set_active_fiber(target->fiber.get());
+    target->fiber->SwitchTo();
+    if (!user_mode->restart_pending) {""",
+    """    thread->set_active_fiber(target->fiber.get());
+    TexelIOSWindowDiagnosticCString(
+        "xenios_xefu_user_fiber_switch_begin",
+        ("entry=" + std::to_string(target->entry_address)).c_str());
+    target->fiber->SwitchTo();
+    TexelIOSWindowDiagnosticCString(
+        "xenios_xefu_user_fiber_switch_returned",
+        ("leave_value=" + std::to_string(user_mode->leave_value) +
+         "; restart_pending=" + (user_mode->restart_pending ? "true" : "false")).c_str());
+    if (!user_mode->restart_pending) {""",
+    "XeFu user fiber switch",
+)
+replace_once(
+    usermode,
+    """  thread->set_active_fiber(nullptr);
+  return user_mode->leave_value;
+}""",
+    """  thread->set_active_fiber(nullptr);
+  TexelIOSWindowDiagnosticCString(
+      "xenios_xefu_ke_enter_user_mode_returned",
+      ("leave_value=" + std::to_string(user_mode->leave_value)).c_str());
+  return user_mode->leave_value;
+}""",
+    "KeEnterUserMode return",
+)
+replace_once(
+    usermode,
+    """void KeLeaveUserMode_entry(dword_t value) {
+  XThread* thread = XThread::GetCurrentThread();""",
+    """void KeLeaveUserMode_entry(dword_t value) {
+  TexelIOSWindowDiagnosticCString(
+      "xenios_xefu_ke_leave_user_mode",
+      ("value=" + std::to_string(uint32_t(value))).c_str());
+  XThread* thread = XThread::GetCurrentThread();""",
+    "KeLeaveUserMode entry",
+)
+
+print("Installed XeFu dispatch, XEX load, kernel module, guest-thread, and user-mode transition diagnostics.")
