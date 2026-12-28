@@ -149,6 +149,7 @@ final class XeniOSCore {
     func initialize(useInterpreter: Bool = false) throws {
         guard let session, attached, !initialized else { throw CoreError.invalidState }
         Self.videoLogger.notice("Initializing XeniOS; interpreter=\(useInterpreter, privacy: .public)")
+        XeniOSVideoDiagnostics.append("stage=initialize_begin backend=\(useInterpreter ? \"interpreter\" : \"arm64_jit\")")
         let result = initializeSession(session, useInterpreter ? 1 : 0)
         XeniOSVideoDiagnostics.append("Swift: C ABI initialize returned \(result)")
         guard result == 0 else { throw CoreError.engineFailure("engine initialization", result) }
@@ -159,6 +160,7 @@ final class XeniOSCore {
     func launch(gameURL: URL) throws {
         guard let session, initialized else { throw CoreError.invalidState }
         Self.videoLogger.notice("Launching title; XeniOS selects Xbox 360 or original Xbox/XeFu from content; extension=\(gameURL.pathExtension, privacy: .public)")
+        XeniOSVideoDiagnostics.append("stage=launch_path_begin extension=\(gameURL.pathExtension)")
         let result = gameURL.path.withCString { launchPath(session, $0) }
         XeniOSVideoDiagnostics.append("Swift: C ABI launch returned \(result)")
         guard result == 0 else { throw CoreError.engineFailure("game launch", result) }
@@ -178,6 +180,7 @@ final class XeniOSCore {
     /// Detach before removing or releasing the UIKit surface.
     func stop() throws {
         guard let session else { return }
+        XeniOSVideoDiagnostics.append("stage=detach_begin")
         let result = detachView(session)
         guard result == 0 else { throw CoreError.engineFailure("view detachment", result) }
         attached = false
@@ -187,6 +190,7 @@ final class XeniOSCore {
     /// Explicitly destroy the C++ session before releasing the host view controller.
     func destroy() {
         guard let session else { return }
+        XeniOSVideoDiagnostics.append("stage=destroy_begin")
         destroySession(session)
         self.session = nil
         attached = false
