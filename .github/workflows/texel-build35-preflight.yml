@@ -1,0 +1,64 @@
+name: Texel+ build35 source preflight
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/texel-xbox-library-integration
+    paths:
+      - ".github/workflows/texel-build35-preflight.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-build35-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+
+      - name: Download Texel+ 1.0.10 build35 source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://www.dropbox.com/scl/fi/t6wx0lwsgbx70js371gym/Texel-v1.0.10-plus-35.zip?rlkey=pjvepqln616k512w6itzpmf8d&st=7g37ap94&dl=1"
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 5 \
+            "$URL" --output "$RUNNER_TEMP/texel-plus-build35.zip"
+          test -s "$RUNNER_TEMP/texel-plus-build35.zip"
+          echo "Archive bytes: $(wc -c < "$RUNNER_TEMP/texel-plus-build35.zip")"
+          file "$RUNNER_TEMP/texel-plus-build35.zip"
+          unzip -tq "$RUNNER_TEMP/texel-plus-build35.zip"
+
+      - name: Locate and verify the actual Xcode project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/build35-source"
+          unzip -q "$RUNNER_TEMP/texel-plus-build35.zip" -d "$RUNNER_TEMP/build35-source"
+          PROJECT="$(find "$RUNNER_TEMP/build35-source" -type d -name Texel.xcodeproj -print -quit)"
+          if [ -z "$PROJECT" ]; then
+            echo "Texel.xcodeproj was not found in the downloaded archive." >&2
+            find "$RUNNER_TEMP/build35-source" -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+          TEXEL_ROOT="$(dirname "$PROJECT")"
+          test -f "$TEXEL_ROOT/Texel/Models/GameSystem.swift"
+          test -f "$TEXEL_ROOT/Texel/Mapping/Models/ConsoleControllerModels.swift"
+          test -f "$TEXEL_ROOT/Texel/Views/GameLaunch.swift"
+          echo "TEXEL_ROOT=$TEXEL_ROOT" >> "$GITHUB_ENV"
+          echo "Verified Texel project: $PROJECT"
+          echo "Source file count: $(find "$TEXEL_ROOT/Texel" -type f | wc -l)"
+          echo "GameSystem.swift SHA256:"
+          shasum -a 256 "$TEXEL_ROOT/Texel/Models/GameSystem.swift"
+          echo "Console controller model declarations:"
+          grep -nE 'enum |struct |case ' "$TEXEL_ROOT/Texel/Mapping/Models/ConsoleControllerModels.swift" | head -100
+
+      - name: Upload verified source snapshot for the next integration stage
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-plus-build35-source-preflight
+          path: |
+            ${{ runner.temp }}/texel-plus-build35.zip
+          retention-days: 7
