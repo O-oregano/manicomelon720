@@ -235,9 +235,7 @@ if "#import <Foundation/Foundation.h>" not in surface_text:
         1
     )
 
-surface_helper_anchor = """DECLARE_bool(metal_presenter_use_backing_scale);
-
-namespace xe::ui::metal {"""
+surface_helper_anchor = """namespace xe::ui::metal {"""
 surface_helper = r'''DECLARE_bool(metal_presenter_use_backing_scale);
 
 static void TexelVideoSurfaceDiagnostic(const char* event, NSString* detail) {
@@ -321,7 +319,7 @@ success_replacement = """  metal_layer_ = layer;
       [NSString stringWithFormat:@"view=%p layer=%p device=%@ pixel_format=%lu bounds=%@ drawable=%.0fx%.0f scale=%.2f",
        view, layer, layer.device.name, (unsigned long)layer.pixelFormat,
        NSStringFromCGRect(view.bounds), layer.drawableSize.width,
-       layer.drawableSize.height, scale]);
+       layer.drawableSize.height, layer.contentsScale]);
   // iOS synchronizes drawable presentation; displaySyncEnabled is macOS-only."""
 if surface_text.count(success_anchor) != 1:
     raise SystemExit("Could not uniquely locate iOS surface connection success")
