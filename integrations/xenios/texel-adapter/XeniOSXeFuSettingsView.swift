@@ -179,10 +179,25 @@ struct XeniOSXeFuSettingsView: View {
               let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return false
         }
-        let root = support.appendingPathComponent("Storage", isDirectory: true)
+        // Keep Settings on the exact same root used by XeniOSPlayerView:
+        // Application Support/XeniOS/Storage/xefu.
+        let root = support
+            .appendingPathComponent("XeniOS", isDirectory: true)
+            .appendingPathComponent("Storage", isDirectory: true)
+        let legacyRoot = support.appendingPathComponent("Storage", isDirectory: true)
+        let legacyXeFu = legacyRoot.appendingPathComponent("xefu", isDirectory: true)
+        let canonicalXeFu = root.appendingPathComponent("xefu", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            // Earlier builds installed through Settings into Application Support/Storage.
+            // Move that existing installation into XeniOS' canonical root once, without
+            // overwriting or deleting a newer canonical installation.
+            if FileManager.default.fileExists(atPath: legacyXeFu.path),
+               !FileManager.default.fileExists(atPath: canonicalXeFu.path) {
+                try FileManager.default.moveItem(at: legacyXeFu, to: canonicalXeFu)
+            }
         } catch {
+            errorMessage = "No se pudo preparar o recuperar la instalación XeFu existente: \\(error.localizedDescription)"
             return false
         }
         return root.path.withCString { setRoot($0) == 0 }
