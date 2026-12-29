@@ -47,6 +47,7 @@ final class XeniOSCore {
         UnsafePointer<CChar>?, UnsafePointer<CChar>?, UnsafePointer<CChar>?,
         UnsafePointer<CChar>?, UnsafeMutablePointer<OpaquePointer?>?
     ) -> Int32
+    private typealias NotifyLayout = @convention(c) (OpaquePointer?) -> Int32
     private typealias Attach = @convention(c) (
         OpaquePointer?, UnsafeMutableRawPointer?, UnsafeMutableRawPointer?
     ) -> Int32
@@ -61,6 +62,7 @@ final class XeniOSCore {
     private let abiVersion: ABIVersion
     private let createSession: Create
     private let attachView: Attach
+    private let notifyLayout: NotifyLayout
     private let initializeSession: Initialize
     private let launchPath: Launch
     private let detachView: Detach
@@ -99,6 +101,7 @@ final class XeniOSCore {
         abiVersion = try symbol("xe_texel_abi_version", as: ABIVersion.self)
         createSession = try symbol("xe_texel_session_create", as: Create.self)
         attachView = try symbol("xe_texel_session_attach_ios_view", as: Attach.self)
+        notifyLayout = try symbol("xe_texel_session_notify_layout_changed", as: NotifyLayout.self)
         initializeSession = try symbol("xe_texel_session_initialize", as: Initialize.self)
         launchPath = try symbol("xe_texel_session_launch_path", as: Launch.self)
         detachView = try symbol("xe_texel_session_detach_ios_view", as: Detach.self)
@@ -107,7 +110,7 @@ final class XeniOSCore {
         setXeFuStorageRoot = try symbol("xe_texel_xefu_set_storage_root", as: SetXeFuStorageRoot.self)
 
         Self.videoLogger.notice("Framework loaded; C ABI version=\(self.abiVersion(), privacy: .public)")
-        guard abiVersion() == 4 else {
+        guard abiVersion() == 5 else {
             throw CoreError.engineFailure("ABI version check", Int32(abiVersion()))
         }
 
@@ -177,6 +180,15 @@ final class XeniOSCore {
         XeniOSVideoDiagnostics.append("Swift: C ABI launch returned \(result)")
         guard result == 0 else { throw CoreError.engineFailure("game launch", result) }
         Self.videoLogger.notice("Game launch request accepted")
+    }
+
+    /// Forward UIKit bounds changes, including device rotation, to XeniOS' iOSWindow.
+    func notifyLayoutChanged() {
+        guard let session, attached else { return }
+        let result = notifyLayout(session)
+        if result != 0 {
+            XeniOSVideoDiagnostics.append("Swift: layout notification returned \(result)")
+        }
     }
 
     /// Detach before removing or releasing the UIKit surface.
