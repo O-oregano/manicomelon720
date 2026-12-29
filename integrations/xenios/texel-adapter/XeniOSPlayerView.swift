@@ -14,6 +14,7 @@ struct XeniOSPlayerView: View {
             Color.black.ignoresSafeArea()
             XeniOSPlayerControllerRepresentable(
                 gameURL: library.fileURL(for: game),
+                requiresXeFu: game.system == .xbox,
                 onFailure: { failure = $0 }
             )
             .ignoresSafeArea()
@@ -55,10 +56,11 @@ struct XeniOSPlayerView: View {
 @MainActor
 private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentable {
     let gameURL: URL
+    let requiresXeFu: Bool
     let onFailure: (String) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(gameURL: gameURL, onFailure: onFailure)
+        Coordinator(gameURL: gameURL, requiresXeFu: requiresXeFu, onFailure: onFailure)
     }
 
     func makeUIViewController(context: Context) -> XeniOSHostViewController {
@@ -84,12 +86,14 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
             category: "XeniOS.Video"
         )
         private let gameURL: URL
+        private let requiresXeFu: Bool
         private let onFailure: (String) -> Void
         private var core: XeniOSCore?
         private var started = false
 
-        init(gameURL: URL, onFailure: @escaping (String) -> Void) {
+        init(gameURL: URL, requiresXeFu: Bool, onFailure: @escaping (String) -> Void) {
             self.gameURL = gameURL
+            self.requiresXeFu = requiresXeFu
             self.onFailure = onFailure
         }
 
@@ -131,6 +135,9 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
                 try engine.initialize()
                 videoLogger.notice("Stage complete: engine initialized")
                 XeniOSVideoDiagnostics.append("Swift: engine initialized")
+                if requiresXeFu && !(try engine.originalXboxCompatibilityReady()) {
+                    throw XeniOSCore.CoreError.missingXeFu
+                }
                 try engine.launch(gameURL: gameURL)
                 videoLogger.notice("Stage complete: game launch accepted")
                 XeniOSVideoDiagnostics.append("Swift: game launch accepted")
