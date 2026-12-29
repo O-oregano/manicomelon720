@@ -1,0 +1,57 @@
+name: Texel settings source audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/texel-xbox-original-xefu-ui
+    paths:
+      - ".github/workflows/texel-settings-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-settings-entry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+      - name: Download pinned Texel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -c http.version=HTTP/1.1 clone --filter=blob:none https://git.intrapixel.com/texel/Texel.git "$RUNNER_TEMP/Texel"
+          git -C "$RUNNER_TEMP/Texel" checkout adb03092da2fec7919fa73d64512d538eb02097a
+      - name: Locate settings view and navigation insertion point
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("$RUNNER_TEMP/Texel")
+          out = Path("$RUNNER_TEMP/texel-settings-audit.txt")
+          rows = []
+          for path in sorted((root / "Texel").rglob("*.swift")):
+              try:
+                  source = path.read_text()
+              except Exception:
+                  continue
+              if re.search(r"(struct|class|enum)\\s+\\w*(Settings|Preference|Configuration)\\w*", source) or "SettingsView" in source:
+                  rows.append(f"===== {path.relative_to(root)} =====")
+                  for number, line in enumerate(source.splitlines(), 1):
+                      if re.search(r"Settings|settings|Form\\s*\\{|List\\s*\\{|NavigationLink|NavigationStack", line):
+                          rows.append(f"{number}: {line[:240]}")
+          out.write_text("\\n".join(rows) + "\\n")
+          print(out.read_text())
+          if not rows:
+              raise SystemExit("No settings view candidates found")
+          PY
+      - name: Upload settings source audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-settings-source-audit
+          path: ${{ runner.temp }}/texel-settings-audit.txt
+          retention-days: 7
