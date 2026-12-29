@@ -24,6 +24,10 @@ on:
       - "integrations/xenios/texel-host-probe/**"
       - "docs/XENIOS-TEXEL-RUNTIME-INTEGRATION.md"
 
+concurrency:
+  group: xenios-texel-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   actions: read
   contents: read
