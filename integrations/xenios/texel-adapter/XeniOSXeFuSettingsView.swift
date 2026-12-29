@@ -255,6 +255,9 @@ struct XeniOSXeFuSettingsView: View {
         }
         guard let handle else {
             Unmanaged<CallbackBox>.fromOpaque(opaque).release()
+            for url in scopedURLs {
+                url.stopAccessingSecurityScopedResource()
+            }
             installing = false
             errorMessage = "No se pudo iniciar el instalador XeFu."
             return
