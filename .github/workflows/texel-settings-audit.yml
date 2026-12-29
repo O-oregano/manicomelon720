@@ -99,6 +99,34 @@ jobs:
                           seen.add(key)
                           emit_file(path, start, end, f"Xbox model context: {path.relative_to(root)}")
 
+          # Full source files needed to safely extend the model and launch routing.
+          for filename in ("GameSystem.swift", "RomIdentifier.swift", "GameLaunch.swift",
+                           "SystemFilesView.swift", "GameImporter.swift"):
+              for source_path in root.rglob(filename):
+                  emit_file(source_path, 0, None, f"FULL SOURCE: {source_path.relative_to(root)}")
+
+          # Enumerate GameSystem switches for exhaustive-case handling.
+          for source_path in files:
+              lines = source_path.read_text(errors="ignore").splitlines()
+              for i, line in enumerate(lines):
+                  if "switch " in line and any("GameSystem" in prior for prior in lines[max(0, i-8):i+1]):
+                      emit_file(source_path, max(0, i-8), min(len(lines), i+100),
+                                f"GameSystem switch audit: {source_path.relative_to(root)}")
+
+          # Xcode project contexts show how additional Swift/ObjC++ files join the app target.
+          for project_file in root.rglob("project.pbxproj"):
+              lines = project_file.read_text(errors="ignore").splitlines()
+              hits = [i for i, line in enumerate(lines)
+                      if any(token in line for token in ("SystemFilesView.swift", "XeniOS",
+                          "PBXSourcesBuildPhase", "PBXFileSystemSynchronizedRootGroup"))]
+              seen = set()
+              for hit in hits:
+                  start, end = max(0, hit-8), min(len(lines), hit+14)
+                  if (start, end) not in seen:
+                      seen.add((start, end))
+                      emit_file(project_file, start, end,
+                                f"Xcode project context: {project_file.relative_to(root)}")
+
           if len(rows) == 1:
               raise SystemExit("No Settings/Xbox source contexts found in build35")
           output.write_text("\n".join(rows) + "\n")
