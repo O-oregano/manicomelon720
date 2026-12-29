@@ -213,7 +213,7 @@ static bool xe_texel_install_profile_callbacks(xe_texel_session* session) {
   return true;
 }
 
-extern "C" uint32_t xe_texel_abi_version(void) { return 6; }
+extern "C" uint32_t xe_texel_abi_version(void) { return 5; }
 
 extern "C" xe_texel_result xe_texel_session_create(
     const char* command_line, const char* storage_path,

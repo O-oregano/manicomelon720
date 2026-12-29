@@ -114,7 +114,7 @@ final class XeniOSCore {
         setXeFuStorageRoot = try symbol("xe_texel_xefu_set_storage_root", as: SetXeFuStorageRoot.self)
 
         Self.videoLogger.notice("Framework loaded; C ABI version=\(self.abiVersion(), privacy: .public)")
-        guard abiVersion() == 6 else {
+        guard abiVersion() == 5 else {
             throw CoreError.engineFailure("ABI version check", Int32(abiVersion()))
         }
 
