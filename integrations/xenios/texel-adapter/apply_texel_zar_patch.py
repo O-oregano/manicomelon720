@@ -59,6 +59,12 @@ replace_once(
     "                } else if game.system == .wiiu {\n                    WiiUPlayerView(game: game)\n",
     "                } else if game.system == .wiiu {\n                    WiiUPlayerView(game: game)\n                } else if game.system == .xbox || game.system == .xbox360 {\n                    XeniOSPlayerView(game: game)\n"
 )
+
+replace_once(
+    "Texel/Views/SystemFilesView.swift",
+    "            ForEach(leftSystems, id: \\.self) { section($0) }",
+    "            Section {\n                NavigationLink { XeniOSXeFuSettingsView() } label: {\n                    Label(\"Xbox original · XeFu\", systemImage: \"externaldrive\")\n                }\n            } header: { Text(\"Xbox original\") }\n            ForEach(leftSystems, id: \\.self) { section($0) }"
+)
 print("Xbox original and Xbox 360 source patch completed.")
 
 # Diagnostic rebuild trigger: inspect exhaustive GameSystem switches in the pinned Texel checkout.
@@ -80,19 +86,9 @@ replace_once(
     "        case .wiiu, .n3ds, .vita, .nintendoSwitch, .xbox, .xbox360: nil"
 )
 replace_once(
-    "Texel/Mapping/MappingSceneView.swift",
-    "            case .gamecube, .dreamcast: .gameCube",
-    "            case .gamecube, .dreamcast, .xbox, .xbox360: .gameCube"
-)
-replace_once(
     "Texel/Mapping/MappingStore.swift",
     "        case .wiiu, .nintendoSwitch:",
-    "        case .wiiu, .nintendoSwitch, .xbox, .xbox360:"
-)
-replace_once(
-    "Texel/Skins/PadStyle.swift",
-    "        case .nintendoSwitch:\n            // Grey Joy-Con:",
-    "        case .nintendoSwitch:\n            // Grey Joy-Con:"
+    "        case .xbox, .xbox360:\n            [(.a, \"A\"), (.b, \"B\"), (.x, \"X\"), (.y, \"Y\"), (.l, \"LB\"), (.r, \"RB\"), (.l2, \"LT\"), (.r2, \"RT\"),\n             (.l3, \"Left stick button\"), (.r3, \"Right stick button\"), (.select, \"View\"), (.start, \"Menu\")]\n        case .wiiu, .nintendoSwitch:"
 )
 # Add a neutral dark Xbox-style controller skin without changing other consoles.
 replace_once(
