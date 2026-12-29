@@ -37,7 +37,7 @@ final class XeniOSCore {
             case .invalidState:
                 return "The XeniOS session is not in the required state."
             case .missingXeFu:
-                return "Xbox original necesita los archivos XeFu de compatibilidad. Impórtalos desde Ajustes de Texel > Compatibilidad Xbox."
+                return "Xbox original necesita los archivos XeFu de compatibilidad. Impórtalos desde Ajustes > System files > Xbox original · XeFu."
             }
         }
     }
