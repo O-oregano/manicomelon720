@@ -51,8 +51,8 @@ replace_once(
 )
 replace_once(
     "Texel/Mapping/Models/ConsoleControllerModels.swift",
-    "        case .ps1, .ps2: return PlayStationModels.dualShock(grey: system == .ps1)\\n",
-    "        case .xbox, .xbox360: return SwitchPadModels.proStyle()\\n        case .ps1, .ps2: return PlayStationModels.dualShock(grey: system == .ps1)\\n"
+    "        case .ps1, .ps2: return PlayStationModels.dualShock(grey: system == .ps1)\n",
+    "        case .xbox, .xbox360: return SwitchPadModels.proStyle()\n        case .ps1, .ps2: return PlayStationModels.dualShock(grey: system == .ps1)\n"
 )
 
 replace_once(
