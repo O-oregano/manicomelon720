@@ -48,9 +48,29 @@ xe_texel_result xe_texel_session_detach_ios_view(xe_texel_session* session);
 
 void xe_texel_session_destroy(xe_texel_session* session);
 
-// Returns whether XeniOS has an installed XeFu launcher for original Xbox games.
-// Call after XeniOS has initialized its storage/configuration.
+// XeFu management for original Xbox compatibility files. The install API reuses
+// XeniOS' official installer and accepts security-scoped file URLs from the iOS picker.
+typedef struct xe_texel_xefu_install xe_texel_xefu_install;
+typedef void (*xe_texel_xefu_progress_callback)(int32_t percent, void* context);
+typedef void (*xe_texel_xefu_completion_callback)(int32_t result, void* context);
+
+// Returns whether an installed launcher can currently start original Xbox games.
 uint8_t xe_texel_xefu_is_ready(void);
+// Returns whether the XeFu folder contains xbox.xex or at least one XeFu launcher.
+uint8_t xe_texel_xefu_is_installed(void);
+// Recursive size in bytes; call off the main thread.
+uint64_t xe_texel_xefu_installed_size(void);
+// Removes only XeniOS' XeFu compatibility folder.
+uint8_t xe_texel_xefu_remove(void);
+// Starts the official asynchronous installer. Paths are local file-system paths
+// returned by UIDocumentPicker; XeniOS opens their security scopes for the copy.
+// Result: 0 success, 1 cancelled, 2 invalid XeFu selection, 3 copy/install failure.
+xe_texel_xefu_install* xe_texel_xefu_install_paths(
+    const char* const* paths, uint32_t path_count,
+    xe_texel_xefu_progress_callback progress_callback,
+    xe_texel_xefu_completion_callback completion_callback, void* callback_context);
+void xe_texel_xefu_cancel_install(xe_texel_xefu_install* install);
+void xe_texel_xefu_release_install(xe_texel_xefu_install* install);
 
 typedef void (*xe_texel_zar_progress_callback)(
     uint64_t bytes_written, uint64_t total_bytes, uint32_t files_written,
