@@ -50,47 +50,31 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
           xcodebuild -showsdks | grep -E 'iOS|iOS Simulator'
 
-      - name: Download pinned Texel source
+      - name: Download exact Texel+ 1.0.10 build35 source
         shell: bash
         run: |
           set -euo pipefail
-          TEXEL_REPO="https://git.intrapixel.com/texel/Texel.git"
-          TEXEL_COMMIT="adb03092da2fec7919fa73d64512d538eb02097a"
-          for attempt in 1 2 3 4 5; do
-            rm -rf "$RUNNER_TEMP/Texel"
-            if git -c http.version=HTTP/1.1 clone --filter=blob:none "$TEXEL_REPO" "$RUNNER_TEMP/Texel"; then
-              if git -C "$RUNNER_TEMP/Texel" checkout "$TEXEL_COMMIT"; then
-                break
-              fi
-            fi
-            if [ "$attempt" -eq 5 ]; then
-              echo "Unable to download pinned Texel source after 5 attempts." >&2
-              exit 1
-            fi
-            sleep "$((attempt * 20))"
-          done
-          test -d "$RUNNER_TEMP/Texel/Texel.xcodeproj"
-          export TEXEL_ROOT="$RUNNER_TEMP/Texel"
+          rm -rf "$RUNNER_TEMP/Texel"
+          mkdir -p "$RUNNER_TEMP/Texel"
+          curl --fail --location --retry 5 --retry-delay 3 \
+            'https://www.dropbox.com/scl/fi/t6wx0lwsgbx70js371gym/Texel-v1.0.10-plus-35.zip?rlkey=pjvepqln616k512w6itzpmf8d&dl=1' \
+            --output "$RUNNER_TEMP/texel-build35.zip"
+          unzip -q "$RUNNER_TEMP/texel-build35.zip" -d "$RUNNER_TEMP/Texel"
+          if ! find "$RUNNER_TEMP/Texel" -type d -name 'Texel.xcodeproj' -print -quit | grep -q .; then
+            while IFS= read -r nested; do
+              unzip -q "$nested" -d "$(dirname "$nested")/nested-source"
+            done < <(find "$RUNNER_TEMP/Texel" -type f -name '*.zip')
+          fi
+          PROJECT="$(find "$RUNNER_TEMP/Texel" -type d -name 'Texel.xcodeproj' -print -quit)"
+          if [ -z "$PROJECT" ]; then
+            echo "Texel.xcodeproj not found in the Texel+ build35 archive." >&2
+            exit 1
+          fi
+          TEXEL_ROOT="$(dirname "$PROJECT")"
           echo "TEXEL_ROOT=$TEXEL_ROOT" >> "$GITHUB_ENV"
-          echo "Texel commit: $(git -C "$RUNNER_TEMP/Texel" rev-parse HEAD)"
-          # Xcode 26.3 lacks GeometryProxy.reservedRegions(kind:); temporarily
-          # disable notch cutout calculations in this CI-only source checkout.
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-          source = Path(os.environ["TEXEL_ROOT"]) / "Texel/Emulation/PlayerView.swift"
-          content = source.read_text()
-          replacements = {
-              "let cutouts = geo.reservedRegions(kind: .occlusion).map(\\.frame)": "let cutouts: [CGRect] = []",
-              "let cutouts = proxy.reservedRegions(kind: .occlusion).map(\\.frame).filter { $0.width > 1 && $0.height > 1 }": "let cutouts: [CGRect] = []",
-              "let right = proxy.reservedRegions(kind: .occlusion).map(\\.frame).filter { $0.midX > size.width / 2 }": "let right: [CGRect] = []",
-          }
-          for old, new in replacements.items():
-              if old not in content: raise SystemExit("Expected SwiftUI expression not found: " + old)
-              content = content.replace(old, new)
-          source.write_text(content)
-          print("Applied Xcode 26.3 GeometryProxy compatibility patch.")
-          PY
+          echo "Using exact user-provided Texel+ 1.0.10 build35 source: $TEXEL_ROOT"
+          test -f "$TEXEL_ROOT/Texel/Models/GameSystem.swift"
+          test -f "$TEXEL_ROOT/Texel/Views/SystemFilesView.swift"
 
       - name: Inspect Texel Xbox 360 switch contexts
         shell: bash
@@ -550,7 +534,7 @@ jobs:
           puts 'XeniOS.framework embedded; CI excludes unsupported Texel.icon resource.'
           RUBY
 
-      - name: Detect the app icon set in the pinned Texel source
+      - name: Detect the app icon set in Texel+ build35 source
         shell: bash
         run: |
           set -euo pipefail
