@@ -34,6 +34,8 @@ permissions:
 
 jobs:
   build-texel-with-xenios-adapter:
+    # Compile only on explicit manual dispatch after source and patch audits are complete.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
