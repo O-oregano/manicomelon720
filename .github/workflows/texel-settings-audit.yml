@@ -9,6 +9,8 @@ on:
       - ".github/workflows/texel-settings-audit.yml"
       - "integrations/xenios/texel-adapter/apply_texel_zar_patch.py"
       - "integrations/xenios/texel-adapter/XeniOSPlayerView.swift"
+      - "integrations/xenios/texel-adapter/XeniOSCore.swift"
+      - "integrations/xenios/texel-host-probe/**"
 
 permissions:
   contents: read
@@ -52,6 +54,23 @@ jobs:
           grep -q 'XeniOSXeFuSettingsView()' "$TEXEL_PROJECT_ROOT/Texel/Views/SystemFilesView.swift"
           grep -q 'XeniOSPlayerView(game: game)' "$TEXEL_PROJECT_ROOT/Texel/Views/GameLaunch.swift"
           echo "BUILD35_SOURCE_PATCH=PASS"
+
+      - name: Audit XeniOS layout-change bridge and ABI
+        shell: bash
+        run: |
+          set -euo pipefail
+          HOST="integrations/xenios/texel-host-probe"
+          ADAPTER="integrations/xenios/texel-adapter"
+          grep -q 'xe_texel_abi_version(void) { return 5; }' "$HOST/xe_texel_host.cc"
+          grep -q 'xe_texel_session_notify_layout_changed' "$HOST/xe_texel_host.h"
+          grep -q 'set_layout_changed_callback' "$HOST/xe_texel_host.cc"
+          grep -q 'NotifyLayoutChanged' "$HOST/xe_texel_host.cc"
+          grep -q 'HandleSizeChange' "$HOST/xe_texel_host.cc"
+          grep -q 'xe_texel_session_notify_layout_changed' "$ADAPTER/XeniOSCore.swift"
+          grep -q 'abiVersion() == 5' "$ADAPTER/XeniOSCore.swift"
+          grep -q 'viewDidLayoutSubviews' "$ADAPTER/XeniOSPlayerView.swift"
+          grep -q 'notifyLayoutChanged()' "$ADAPTER/XeniOSPlayerView.swift"
+          echo "XENIOS_ROTATION_LAYOUT_BRIDGE=PASS"
 
       - name: Extract complete Settings, system files, and Xbox model contexts
         shell: bash
