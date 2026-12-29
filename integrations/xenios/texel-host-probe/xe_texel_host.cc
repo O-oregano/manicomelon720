@@ -23,6 +23,7 @@
 #include "xenia/ui/ios/launcher/ios_xefu.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
 #include "xenia/ui/window.h"
+#include "xenia/ui/ios/game/window_ios.h"
 
 extern "C" void TexelIOSWindowDiagnosticCString(const char* event,
                                                  const char* detail);
@@ -211,7 +212,7 @@ static bool xe_texel_install_profile_callbacks(xe_texel_session* session) {
   return true;
 }
 
-extern "C" uint32_t xe_texel_abi_version(void) { return 4; }
+extern "C" uint32_t xe_texel_abi_version(void) { return 5; }
 
 extern "C" xe_texel_result xe_texel_session_create(
     const char* command_line, const char* storage_path,
@@ -262,6 +263,13 @@ extern "C" xe_texel_result xe_texel_session_attach_ios_view(
     }
     session->display_window =
         xe::ui::Window::Create(session->ios_context, "Texel XeniOS", 1280, 720);
+    // The native XeniOS launcher forwards UIKit layout changes to iOSWindow.
+    // Texel hosts its own UIViewController, so wire the same callback here.
+    session->ios_context.set_layout_changed_callback([session]() {
+      if (session->display_window) {
+        static_cast<xe::ui::iOSWindow*>(session->display_window.get())->HandleSizeChange();
+      }
+    });
     if (!session->display_window || !session->display_window->Open() ||
         session->display_window->phase() != xe::ui::Window::Phase::kOpen) {
       TexelIOSWindowDiagnosticCString("xenios_window_open_failed",
@@ -299,6 +307,15 @@ extern "C" xe_texel_result xe_texel_session_attach_ios_view(
     session->ios_context.set_view_controller(nullptr);
     return XE_TEXEL_HOST_VIEW_FAILED;
   }
+}
+
+extern "C" xe_texel_result xe_texel_session_notify_layout_changed(
+    xe_texel_session* session) {
+  if (!session || !session->display_window) {
+    return XE_TEXEL_INVALID_STATE;
+  }
+  session->ios_context.NotifyLayoutChanged();
+  return XE_TEXEL_OK;
 }
 
 extern "C" xe_texel_result xe_texel_session_initialize(
