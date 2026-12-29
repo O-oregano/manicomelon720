@@ -15,6 +15,7 @@ struct XeniOSPlayerView: View {
             XeniOSPlayerControllerRepresentable(
                 gameURL: library.fileURL(for: game),
                 requiresXeFu: game.system == .xbox,
+                platformHint: game.system == .xbox ? 1 : (game.system == .xbox360 ? 2 : 0),
                 onFailure: { failure = $0 }
             )
             .ignoresSafeArea()
@@ -57,10 +58,11 @@ struct XeniOSPlayerView: View {
 private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentable {
     let gameURL: URL
     let requiresXeFu: Bool
+    let platformHint: UInt8
     let onFailure: (String) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(gameURL: gameURL, requiresXeFu: requiresXeFu, onFailure: onFailure)
+        Coordinator(gameURL: gameURL, requiresXeFu: requiresXeFu, platformHint: platformHint, onFailure: onFailure)
     }
 
     func makeUIViewController(context: Context) -> XeniOSHostViewController {
@@ -90,13 +92,15 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
         )
         private let gameURL: URL
         private let requiresXeFu: Bool
+        private let platformHint: UInt8
         private let onFailure: (String) -> Void
         private var core: XeniOSCore?
         private var started = false
 
-        init(gameURL: URL, requiresXeFu: Bool, onFailure: @escaping (String) -> Void) {
+        init(gameURL: URL, requiresXeFu: Bool, platformHint: UInt8, onFailure: @escaping (String) -> Void) {
             self.gameURL = gameURL
             self.requiresXeFu = requiresXeFu
+            self.platformHint = platformHint
             self.onFailure = onFailure
         }
 
@@ -144,9 +148,6 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
                         throw XeniOSCore.CoreError.missingXeFu
                     }
                 }
-                let platformHint: UInt8 =
-                    game.system == .xbox ? 1 :
-                    game.system == .xbox360 ? 2 : 0
                 try engine.launch(gameURL: gameURL, platform: platformHint)
                 videoLogger.notice("Stage complete: game launch accepted")
                 XeniOSVideoDiagnostics.append("Swift: game launch accepted")
