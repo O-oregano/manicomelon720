@@ -58,7 +58,8 @@ extern "C" xe_texel_xefu_install* xe_texel_xefu_install_paths(
       delete task;
       return nullptr;
     }
-    const bool is_directory = std::filesystem::is_directory(paths[i]);
+    std::error_code filesystem_error;
+    const bool is_directory = std::filesystem::is_directory(paths[i], filesystem_error);
     NSURL* url = [NSURL fileURLWithFileSystemRepresentation:paths[i]
                                                 isDirectory:is_directory
                                               relativeToURL:nil];
