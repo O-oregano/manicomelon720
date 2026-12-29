@@ -1,6 +1,7 @@
 #include "xe_texel_host.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <cstring>
 #include <memory>
@@ -349,8 +350,13 @@ extern "C" xe_texel_result xe_texel_session_initialize(
         },
         use_interpreter != 0);
     if (XFAILED(setup_status)) {
+      char setup_detail[192];
+      std::snprintf(setup_detail, sizeof(setup_detail),
+                    "Emulator::Setup status=0x%08X use_interpreter=%u",
+                    static_cast<unsigned int>(setup_status),
+                    static_cast<unsigned int>(use_interpreter));
       TexelIOSWindowDiagnosticCString("xenios_emulator_setup_failed",
-                                       "Emulator::Setup returned failure");
+                                       setup_detail);
       session->emulator->Shutdown();
       return XE_TEXEL_INIT_FAILED;
     }
