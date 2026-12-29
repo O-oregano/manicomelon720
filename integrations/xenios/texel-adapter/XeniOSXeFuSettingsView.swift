@@ -198,7 +198,7 @@ struct XeniOSXeFuSettingsView: View {
         progress = 0
         let box = CallbackBox(
             onProgress: { value in
-                Task { @MainActor in progress = max(0, min(100, Int(value))) }
+                Task { @MainActor in self.progress = max(0, min(100, Int(value))) }
             },
             onCompletion: { result in
                 Task { @MainActor in
@@ -206,15 +206,15 @@ struct XeniOSXeFuSettingsView: View {
                     installHandle = nil
                     switch result {
                     case 0:
-                        errorMessage = nil
+                        self.errorMessage = nil
                     case 1:
-                        errorMessage = "La instalación fue cancelada."
+                        self.errorMessage = "La instalación fue cancelada."
                     case 2:
-                        errorMessage = "La selección no contiene XeFu válido. Elige la carpeta Compatibility con xbox.xex y los builds xefu*.xex."
+                        self.errorMessage = "La selección no contiene XeFu válido. Elige la carpeta Compatibility con xbox.xex y los builds xefu*.xex."
                     default:
-                        errorMessage = "XeniOS no pudo copiar los archivos. Comprueba el espacio disponible; la instalación anterior se conserva si la copia falla."
+                        self.errorMessage = "XeniOS no pudo copiar los archivos. Comprueba el espacio disponible; la instalación anterior se conserva si la copia falla."
                     }
-                    refreshStatus()
+                    self.refreshStatus()
                 }
             }
         )
