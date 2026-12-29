@@ -585,6 +585,21 @@ extern "C" xe_texel_result xe_texel_zar_validate_archive(
   }
 }
 
+extern "C" xe_texel_result xe_texel_xefu_set_storage_root(
+    const char* storage_path) {
+  if (!storage_path || !storage_path[0]) {
+    return XE_TEXEL_INVALID_ARGUMENT;
+  }
+  try {
+    const std::filesystem::path root(storage_path);
+    std::filesystem::create_directories(root);
+    cvars::storage_root = root;
+    return XE_TEXEL_OK;
+  } catch (...) {
+    return XE_TEXEL_OPERATION_FAILED;
+  }
+}
+
 extern "C" uint8_t xe_texel_xefu_is_ready(void) {
   try {
     return xe::ui::IsIOSXeFuReady() ? 1 : 0;
