@@ -1,7 +1,7 @@
 #include "xe_texel_host.h"
 
 int main() {
-  if (xe_texel_abi_version() != 3) return 1;
+  if (xe_texel_abi_version() != 4) return 1;
 
   xe_texel_session* session = nullptr;
   if (xe_texel_session_create("", "/tmp/xe-host-storage",
