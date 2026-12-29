@@ -58,7 +58,7 @@ extern "C" xe_texel_xefu_install* xe_texel_xefu_install_paths(
       return nullptr;
     }
     NSURL* url = [NSURL fileURLWithFileSystemRepresentation:paths[i]
-                                                isDirectory:YES
+                                                isDirectory:NO
                                               relativeToURL:nil];
     if (!url) {
       delete task;
