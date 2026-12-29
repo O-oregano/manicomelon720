@@ -213,7 +213,7 @@ static bool xe_texel_install_profile_callbacks(xe_texel_session* session) {
   return true;
 }
 
-extern "C" uint32_t xe_texel_abi_version(void) { return 5; }
+extern "C" uint32_t xe_texel_abi_version(void) { return 6; }
 
 extern "C" xe_texel_result xe_texel_session_create(
     const char* command_line, const char* storage_path,
@@ -430,23 +430,34 @@ extern "C" xe_texel_result xe_texel_session_initialize(
 
 extern "C" xe_texel_result xe_texel_session_launch_path(
     xe_texel_session* session, const char* game_path) {
-  if (!session || !game_path || !game_path[0]) {
+  return xe_texel_session_launch_path_for_platform(
+      session, game_path, XE_TEXEL_PLATFORM_AUTO);
+}
+
+extern "C" xe_texel_result xe_texel_session_launch_path_for_platform(
+    xe_texel_session* session, const char* game_path, uint8_t platform) {
+  if (!session || !game_path || !game_path[0] ||
+      platform > XE_TEXEL_PLATFORM_XBOX_360) {
     return XE_TEXEL_INVALID_ARGUMENT;
   }
   if (!session->initialized || !session->emulator) {
     return XE_TEXEL_INVALID_STATE;
   }
   try {
+    const auto hint = static_cast<xe::LaunchPlatformHint>(platform);
+    const char* platform_name =
+        platform == XE_TEXEL_PLATFORM_XBOX_ORIGINAL ? "xbox_original" :
+        platform == XE_TEXEL_PLATFORM_XBOX_360 ? "xbox_360" : "auto";
+    TexelIOSWindowDiagnosticCString(
+        "xenios_launch_platform_hint", platform_name);
     TexelIOSWindowDiagnosticCString("xenios_launch_path_begin",
                                      "Emulator::LaunchPath entered");
-    const xe::X_STATUS status = session->emulator->LaunchPath(game_path);
+    const xe::X_STATUS status = session->emulator->LaunchPath(game_path, {}, hint);
     TexelIOSWindowDiagnosticCString(
         XSUCCEEDED(status) ? "xenios_launch_path_accepted"
                            : "xenios_launch_path_failed",
         ("LaunchPath status=" + std::to_string(static_cast<int>(status))).c_str());
-    return XSUCCEEDED(status)
-               ? XE_TEXEL_OK
-               : XE_TEXEL_LAUNCH_FAILED;
+    return XSUCCEEDED(status) ? XE_TEXEL_OK : XE_TEXEL_LAUNCH_FAILED;
   } catch (...) {
     TexelIOSWindowDiagnosticCString("xenios_launch_path_exception",
                                      "Unknown exception during LaunchPath");

@@ -120,6 +120,7 @@ jobs:
           set -euo pipefail
           python3 integrations/xenios/texel-adapter/instrument_xenios_video.py
           python3 integrations/xenios/texel-adapter/instrument_xenios_xbox_launch.py
+          python3 integrations/xenios/texel-adapter/apply_xenios_platform_hint.py
 
       - name: Guard iOS 27-only scene accessory APIs for older SDKs
         shell: bash

@@ -52,7 +52,9 @@ final class XeniOSCore {
         OpaquePointer?, UnsafeMutableRawPointer?, UnsafeMutableRawPointer?
     ) -> Int32
     private typealias Initialize = @convention(c) (OpaquePointer?, UInt8) -> Int32
-    private typealias Launch = @convention(c) (OpaquePointer?, UnsafePointer<CChar>?) -> Int32
+    private typealias LaunchForPlatform = @convention(c) (
+        OpaquePointer?, UnsafePointer<CChar>?, UInt8
+    ) -> Int32
     private typealias Detach = @convention(c) (OpaquePointer?) -> Int32
     private typealias Destroy = @convention(c) (OpaquePointer?) -> Void
     private typealias XeFuReady = @convention(c) () -> UInt8
@@ -64,7 +66,7 @@ final class XeniOSCore {
     private let attachView: Attach
     private let notifyLayout: NotifyLayout
     private let initializeSession: Initialize
-    private let launchPath: Launch
+    private let launchPathForPlatform: LaunchForPlatform
     private let detachView: Detach
     private let destroySession: Destroy
     private let xeFuReady: XeFuReady
@@ -103,14 +105,16 @@ final class XeniOSCore {
         attachView = try symbol("xe_texel_session_attach_ios_view", as: Attach.self)
         notifyLayout = try symbol("xe_texel_session_notify_layout_changed", as: NotifyLayout.self)
         initializeSession = try symbol("xe_texel_session_initialize", as: Initialize.self)
-        launchPath = try symbol("xe_texel_session_launch_path", as: Launch.self)
+        launchPathForPlatform = try symbol(
+            "xe_texel_session_launch_path_for_platform", as: LaunchForPlatform.self
+        )
         detachView = try symbol("xe_texel_session_detach_ios_view", as: Detach.self)
         destroySession = try symbol("xe_texel_session_destroy", as: Destroy.self)
         xeFuReady = try symbol("xe_texel_xefu_is_ready", as: XeFuReady.self)
         setXeFuStorageRoot = try symbol("xe_texel_xefu_set_storage_root", as: SetXeFuStorageRoot.self)
 
         Self.videoLogger.notice("Framework loaded; C ABI version=\(self.abiVersion(), privacy: .public)")
-        guard abiVersion() == 5 else {
+        guard abiVersion() == 6 else {
             throw CoreError.engineFailure("ABI version check", Int32(abiVersion()))
         }
 
@@ -173,10 +177,12 @@ final class XeniOSCore {
         Self.videoLogger.notice("XeniOS initialization succeeded")
     }
 
-    func launch(gameURL: URL) throws {
+    func launch(gameURL: URL, platform: UInt8 = 0) throws {
         guard let session, initialized else { throw CoreError.invalidState }
-        Self.videoLogger.notice("Launching Xbox title; extension=\(gameURL.pathExtension, privacy: .public)")
-        let result = gameURL.path.withCString { launchPath(session, $0) }
+        Self.videoLogger.notice("Launching title; platform=\(platform, privacy: .public), extension=\(gameURL.pathExtension, privacy: .public)")
+        let result = gameURL.path.withCString {
+            launchPathForPlatform(session, $0, platform)
+        }
         XeniOSVideoDiagnostics.append("Swift: C ABI launch returned \(result)")
         guard result == 0 else { throw CoreError.engineFailure("game launch", result) }
         Self.videoLogger.notice("Game launch request accepted")

@@ -7,6 +7,12 @@ extern "C" {
 
 typedef struct xe_texel_session xe_texel_session;
 
+typedef enum xe_texel_launch_platform {
+  XE_TEXEL_PLATFORM_AUTO = 0,
+  XE_TEXEL_PLATFORM_XBOX_ORIGINAL = 1,
+  XE_TEXEL_PLATFORM_XBOX_360 = 2
+} xe_texel_launch_platform;
+
 typedef enum xe_texel_result {
   XE_TEXEL_OK = 0,
   XE_TEXEL_INVALID_ARGUMENT = 1,
@@ -44,6 +50,10 @@ xe_texel_result xe_texel_session_initialize(
 // Launch an Xbox title from a path in Texel's accessible storage.
 xe_texel_result xe_texel_session_launch_path(
     xe_texel_session* session, const char* game_path);
+// Preferred entry point: forwards Texel's selected GameSystem to XeniOS.
+// AUTO preserves XeniOS signature-based detection; Xbox hints are explicit.
+xe_texel_result xe_texel_session_launch_path_for_platform(
+    xe_texel_session* session, const char* game_path, uint8_t platform);
 
 // Call on the UIKit main thread before the host view is removed or released.
 xe_texel_result xe_texel_session_detach_ios_view(xe_texel_session* session);

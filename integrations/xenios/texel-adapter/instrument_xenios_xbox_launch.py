@@ -48,13 +48,17 @@ patch(emulator,
 '''    case FileSignatureType::ZAR: {
       // Preserve upstream routing exactly; report which metadata test selected it.
       const auto zar_metadata = vfs::ExtractZarMetadata(path);
-      const auto xbe_metadata = vfs::ExtractXbeMetadata(path);
-      const bool original_xbox_archive = !zar_metadata && xbe_metadata.has_value();
+      bool xbe_metadata_present = false;
+      if (!zar_metadata) {
+        xbe_metadata_present = vfs::ExtractXbeMetadata(path).has_value();
+      }
+      const bool original_xbox_archive = !zar_metadata && xbe_metadata_present;
       TexelIOSWindowDiagnosticCString(
           original_xbox_archive ? "xenios_zar_classified_original_xbox"
                                 : "xenios_zar_classified_disc_archive",
           (std::string("zar_metadata=") + (zar_metadata ? "present" : "absent") +
-           " xbe_metadata=" + (xbe_metadata ? "present" : "absent")).c_str());
+           " xbe_metadata=" +
+           (zar_metadata ? "not_checked" : (xbe_metadata_present ? "present" : "absent"))).c_str());
       if (original_xbox_archive) {
         return LaunchXboxOriginal(path, "default.xbe");
       }

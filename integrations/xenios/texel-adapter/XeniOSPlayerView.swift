@@ -144,7 +144,10 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
                         throw XeniOSCore.CoreError.missingXeFu
                     }
                 }
-                try engine.launch(gameURL: gameURL)
+                let platformHint: UInt8 =
+                    game.system == .xbox ? 1 :
+                    game.system == .xbox360 ? 2 : 0
+                try engine.launch(gameURL: gameURL, platform: platformHint)
                 videoLogger.notice("Stage complete: game launch accepted")
                 XeniOSVideoDiagnostics.append("Swift: game launch accepted")
                 engine.keepFrameworkLoaded()
