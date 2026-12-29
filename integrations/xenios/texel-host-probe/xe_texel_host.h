@@ -33,6 +33,8 @@ xe_texel_result xe_texel_session_create(
 // Call on the UIKit main thread. This opens XeniOS' native iOS window adapter.
 xe_texel_result xe_texel_session_attach_ios_view(
     xe_texel_session* session, void* metal_view, void* view_controller);
+// Notify XeniOS that the host UIViewController completed a bounds/layout change.
+xe_texel_result xe_texel_session_notify_layout_changed(xe_texel_session* session);
 
 // Initialize XeniOS' CPU, VFS, kernel, Metal and PHASE audio subsystems.
 // Call after attaching the view. use_interpreter=0 selects the ARM64 CPU backend.
