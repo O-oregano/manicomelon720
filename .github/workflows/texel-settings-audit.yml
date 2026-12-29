@@ -116,7 +116,7 @@ jobs:
           for filename in ("GameSystem.swift", "RomIdentifier.swift", "GameLaunch.swift",
                            "SystemFilesView.swift", "GameImporter.swift", "PadStyle.swift",
                            "MappingStore.swift", "GameCompatibility.swift", "GameIdentifier.swift",
-                           "CoverArt.swift", "MappingSceneView.swift"):
+                           "CoverArt.swift", "MappingSceneView.swift", "ConsoleControllerModels.swift"):
               for source_path in root.rglob(filename):
                   emit_file(source_path, 0, None, f"FULL SOURCE: {source_path.relative_to(root)}")
 
