@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the isolated Xbox 360 / ZAR integration to the pinned Texel checkout."""
+"""Apply the isolated Xbox original and Xbox 360 integrations to the pinned Texel checkout."""
 from pathlib import Path
 import os
 
@@ -59,7 +59,7 @@ replace_once(
     "                } else if game.system == .wiiu {\n                    WiiUPlayerView(game: game)\n",
     "                } else if game.system == .wiiu {\n                    WiiUPlayerView(game: game)\n                } else if game.system == .xbox || game.system == .xbox360 {\n                    XeniOSPlayerView(game: game)\n"
 )
-print("Xbox 360 ZAR source patch completed.")
+print("Xbox original and Xbox 360 source patch completed.")
 
 # Diagnostic rebuild trigger: inspect exhaustive GameSystem switches in the pinned Texel checkout.
 
