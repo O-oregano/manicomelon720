@@ -31,20 +31,21 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
-          root = Path("$RUNNER_TEMP/Texel")
-          out = Path("$RUNNER_TEMP/texel-settings-audit.txt")
+          import os
+          root = Path(os.environ["RUNNER_TEMP"]) / "Texel"
+          out = Path(os.environ["RUNNER_TEMP"]) / "texel-settings-audit.txt"
           rows = []
           for path in sorted((root / "Texel").rglob("*.swift")):
               try:
                   source = path.read_text()
               except Exception:
                   continue
-              if re.search(r"(struct|class|enum)\\s+\\w*(Settings|Preference|Configuration)\\w*", source) or "SettingsView" in source:
+              if re.search(r"(struct|class|enum)\s+\w*(Settings|Preference|Configuration)\w*", source) or "SettingsView" in source:
                   rows.append(f"===== {path.relative_to(root)} =====")
                   for number, line in enumerate(source.splitlines(), 1):
-                      if re.search(r"Settings|settings|Form\\s*\\{|List\\s*\\{|NavigationLink|NavigationStack", line):
+                      if re.search(r"Settings|settings|Form\s*\{|List\s*\{|NavigationLink|NavigationStack", line):
                           rows.append(f"{number}: {line[:240]}")
-          out.write_text("\\n".join(rows) + "\\n")
+          out.write_text("\n".join(rows) + "\n")
           print(out.read_text())
           if not rows:
               raise SystemExit("No settings view candidates found")
