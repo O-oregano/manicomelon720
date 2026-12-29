@@ -24,6 +24,7 @@ final class XeniOSCore {
         case missingSymbol(String)
         case engineFailure(String, Int32)
         case invalidState
+        case missingXeFu
 
         var errorDescription: String? {
             switch self {
@@ -35,6 +36,8 @@ final class XeniOSCore {
                 return "XeniOS \(operation) failed (\(code))."
             case .invalidState:
                 return "The XeniOS session is not in the required state."
+            case .missingXeFu:
+                return "Xbox original necesita los archivos XeFu de compatibilidad. Impórtalos desde Ajustes de Texel > Compatibilidad Xbox."
             }
         }
     }
@@ -158,7 +161,7 @@ final class XeniOSCore {
 
     func launch(gameURL: URL) throws {
         guard let session, initialized else { throw CoreError.invalidState }
-        Self.videoLogger.notice("Launching Xbox 360 title; extension=\(gameURL.pathExtension, privacy: .public)")
+        Self.videoLogger.notice("Launching Xbox title; extension=\(gameURL.pathExtension, privacy: .public)")
         let result = gameURL.path.withCString { launchPath(session, $0) }
         XeniOSVideoDiagnostics.append("Swift: C ABI launch returned \(result)")
         guard result == 0 else { throw CoreError.engineFailure("game launch", result) }
