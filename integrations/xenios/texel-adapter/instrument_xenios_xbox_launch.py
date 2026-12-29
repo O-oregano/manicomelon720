@@ -164,4 +164,91 @@ patch(emulator,
   if (!main_thread) {''',
 "guest main-thread creation result")
 
-print("Original Xbox/XeFu launch diagnostics installed; launch decisions and return values remain unchanged.")
+
+# Trace the guest's xbox.xex -> XeFu title handoff on iOS. This is diagnostic-only:
+# no callback, title-routing, or relaunch behavior is changed.
+xam_info = Path("xenios/src/xenia/kernel/xam/xam_info.cc")
+xam_source = xam_info.read_text()
+xam_decl = 'extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);\n'
+if xam_decl not in xam_source:
+    anchor = '#include "xenia/xbox.h"\n'
+    if xam_source.count(anchor) != 1:
+        raise SystemExit("Could not locate xam_info diagnostic declaration anchor")
+    xam_source = xam_source.replace(anchor, anchor + "\n" + xam_decl, 1)
+xam_info.write_text(xam_source)
+
+patch(xam_info,
+'''void LaunchTitle(std::string path, std::string_view d_drive_path,
+                 uint32_t flags) {
+  // Unowned, this frame never unwinds.''',
+'''void LaunchTitle(std::string path, std::string_view d_drive_path,
+                 uint32_t flags) {
+  TexelIOSWindowDiagnosticCString(
+      "xenios_xam_launch_title_requested",
+      ("guest_path=" + path + " flags=" + std::to_string(flags) +
+       " d_drive_path=" + std::string(d_drive_path)).c_str());
+  // Unowned, this frame never unwinds.''',
+"XamLoaderLaunchTitle guest request and flags")
+
+patch(xam_info,
+'''  XELOGI(
+      "XamLoaderLaunchTitle: normalized host_path={}, package_path={}, "
+      "launch_path={}",
+      xe::strip_pii(xe::path_to_utf8(host_path)), package_path, launch_path);
+  // The launch data now belongs to the title being started.''',
+'''  XELOGI(
+      "XamLoaderLaunchTitle: normalized host_path={}, package_path={}, "
+      "launch_path={}",
+      xe::strip_pii(xe::path_to_utf8(host_path)), package_path, launch_path);
+  TexelIOSWindowDiagnosticCString(
+      "xenios_xam_start_title_target",
+      ("host_path=" + xe::path_to_utf8(host_path) +
+       " launch_path=" + launch_path +
+       " package_path=" + package_path).c_str());
+  // The launch data now belongs to the title being started.''',
+"normalized XeFu relaunch target")
+
+patch(xam_info,
+'''  auto on_launch_new_title = kernel_state()->emulator()->on_launch_new_title();
+  if (on_launch_new_title) {
+    XELOGI("XamLoaderLaunchTitle: spawning new title process");''',
+'''  auto on_launch_new_title = kernel_state()->emulator()->on_launch_new_title();
+  TexelIOSWindowDiagnosticCString(
+      on_launch_new_title ? "xenios_title_relaunch_callback_present"
+                          : "xenios_title_relaunch_callback_missing",
+      on_launch_new_title ? "Host callback is installed"
+                          : "No host callback is installed for title relaunch");
+  if (on_launch_new_title) {
+    TexelIOSWindowDiagnosticCString(
+        "xenios_title_relaunch_callback_invoked",
+        ("host_path=" + xe::path_to_utf8(host_path) +
+         " launch_path=" + launch_path +
+         " package_path=" + package_path).c_str());
+    XELOGI("XamLoaderLaunchTitle: spawning new title process");''',
+"iOS title-relaunch callback presence and invocation")
+
+kernel_state = Path("xenios/src/xenia/kernel/kernel_state.cc")
+kernel_source = kernel_state.read_text()
+kernel_decl = 'extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);\n'
+if kernel_decl not in kernel_source:
+    anchor = '#include "xenia/kernel/kernel_state.h"\n'
+    if kernel_source.count(anchor) != 1:
+        raise SystemExit("Could not locate kernel_state diagnostic declaration anchor")
+    kernel_source = kernel_source.replace(anchor, anchor + "\n" + kernel_decl, 1)
+kernel_state.write_text(kernel_source)
+
+patch(kernel_state,
+'''void KernelState::ExitToDashboard() {
+  XELOGI("KernelState::ExitToDashboard");
+  HandOffToHostUI(emulator_->on_exit_to_dashboard());''',
+'''void KernelState::ExitToDashboard() {
+  XELOGI("KernelState::ExitToDashboard");
+  const auto exit_callback = emulator_->on_exit_to_dashboard();
+  TexelIOSWindowDiagnosticCString(
+      "xenios_kernel_exit_to_dashboard",
+      exit_callback ? "Host dashboard callback is installed"
+                    : "No host dashboard callback; kernel will terminate title");
+  HandOffToHostUI(exit_callback);''',
+"iOS dashboard handoff and callback presence")
+
+print("Original Xbox/XeFu and iOS title-relaunch diagnostics installed; launch behavior remains unchanged.")
