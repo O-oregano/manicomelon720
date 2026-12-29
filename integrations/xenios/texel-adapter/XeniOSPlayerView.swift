@@ -135,8 +135,11 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
                 try engine.initialize()
                 videoLogger.notice("Stage complete: engine initialized")
                 XeniOSVideoDiagnostics.append("Swift: engine initialized")
-                if requiresXeFu && !(try engine.originalXboxCompatibilityReady()) {
-                    throw XeniOSCore.CoreError.missingXeFu
+                if requiresXeFu {
+                    let compatibilityReady = try engine.originalXboxCompatibilityReady()
+                    guard compatibilityReady else {
+                        throw XeniOSCore.CoreError.missingXeFu
+                    }
                 }
                 try engine.launch(gameURL: gameURL)
                 videoLogger.notice("Stage complete: game launch accepted")
