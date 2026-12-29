@@ -8,7 +8,6 @@ import UniformTypeIdentifiers
 struct XeniOSXeFuSettingsView: View {
     @State private var installed = false
     @State private var ready = false
-    @State private var installedBytes: UInt64 = 0
     @State private var importing = false
     @State private var installing = false
     @State private var progress = 0
@@ -27,9 +26,6 @@ struct XeniOSXeFuSettingsView: View {
                     Spacer()
                     Text(ready ? "Listos" : (installed ? "Incompletos" : "No instalados"))
                         .foregroundStyle(ready ? .green : .secondary)
-                }
-                if installed {
-                    LabeledContent("Tamaño instalado", value: ByteCountFormatter.string(fromByteCount: Int64(clamping: installedBytes), countStyle: .file))
                 }
                 Text("Xbox original funciona mediante el emulador de compatibilidad de Xbox 360. XeniOS no incluye esos archivos.")
                     .font(.footnote)
@@ -128,7 +124,6 @@ struct XeniOSXeFuSettingsView: View {
 
     private typealias SetStorageRootFunction = @convention(c) (UnsafePointer<CChar>?) -> Int32
     private typealias StatusFunction = @convention(c) () -> UInt8
-    private typealias SizeFunction = @convention(c) () -> UInt64
     private typealias RemoveFunction = @convention(c) () -> UInt8
     private typealias ProgressCallback = @convention(c) (Int32, UnsafeMutableRawPointer?) -> Void
     private typealias CompletionCallback = @convention(c) (Int32, UnsafeMutableRawPointer?) -> Void
@@ -196,14 +191,12 @@ struct XeniOSXeFuSettingsView: View {
     private func refreshStatus() {
         guard configureStorageRoot(),
               let installedFunction = frameworkSymbol("xe_texel_xefu_is_installed", as: StatusFunction.self),
-              let readyFunction = frameworkSymbol("xe_texel_xefu_is_ready", as: StatusFunction.self),
-              let sizeFunction = frameworkSymbol("xe_texel_xefu_installed_size", as: SizeFunction.self) else {
+              let readyFunction = frameworkSymbol("xe_texel_xefu_is_ready", as: StatusFunction.self) else {
             errorMessage = "Esta compilación no incluye el administrador XeFu de XeniOS."
             return
         }
         installed = installedFunction() != 0
         ready = readyFunction() != 0
-        installedBytes = installed ? sizeFunction() : 0
     }
 
     private func beginInstall(_ urls: [URL]) {
