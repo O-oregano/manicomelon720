@@ -444,7 +444,7 @@ extern "C" xe_texel_result xe_texel_session_launch_path_for_platform(
     return XE_TEXEL_INVALID_STATE;
   }
   try {
-    const auto hint = static_cast<xe::LaunchPlatformHint>(platform);
+    const auto hint = static_cast<xe::Emulator::LaunchPlatformHint>(platform);
     const char* platform_name =
         platform == XE_TEXEL_PLATFORM_XBOX_ORIGINAL ? "xbox_original" :
         platform == XE_TEXEL_PLATFORM_XBOX_360 ? "xbox_360" : "auto";
