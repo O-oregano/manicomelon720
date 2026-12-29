@@ -120,6 +120,14 @@ jobs:
               for source_path in root.rglob(filename):
                   emit_file(source_path, 0, None, f"FULL SOURCE: {source_path.relative_to(root)}")
 
+          # Read every 3D controller model implementation so Xbox can reuse or add
+          # the correct model rather than mapping to an unrelated console controller.
+          model_dir = root / "Texel/Mapping/Models"
+          if model_dir.is_dir():
+              for source_path in sorted(model_dir.glob("*.swift")):
+                  emit_file(source_path, 0, None,
+                            f"CONTROLLER MODEL SOURCE: {source_path.relative_to(root)}")
+
           # Enumerate GameSystem switches for exhaustive-case handling.
           for source_path in files:
               lines = source_path.read_text(errors="ignore").splitlines()
