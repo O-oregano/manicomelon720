@@ -10,6 +10,7 @@ on:
       - "integrations/xenios/texel-adapter/apply_texel_zar_patch.py"
       - "integrations/xenios/texel-adapter/XeniOSPlayerView.swift"
       - "integrations/xenios/texel-adapter/XeniOSCore.swift"
+      - "integrations/xenios/texel-adapter/XeniOSXeFuSettingsView.swift"
       - "integrations/xenios/texel-host-probe/**"
 
 permissions:
@@ -71,6 +72,20 @@ jobs:
           grep -q 'viewDidLayoutSubviews' "$ADAPTER/XeniOSPlayerView.swift"
           grep -q 'notifyLayoutChanged()' "$ADAPTER/XeniOSPlayerView.swift"
           echo "XENIOS_ROTATION_LAYOUT_BRIDGE=PASS"
+
+      - name: Audit unified XeFu storage path and legacy installation migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          SETTINGS="integrations/xenios/texel-adapter/XeniOSXeFuSettingsView.swift"
+          PLAYER="integrations/xenios/texel-adapter/XeniOSPlayerView.swift"
+          grep -q 'appendingPathComponent("XeniOS", isDirectory: true)' "$SETTINGS"
+          grep -q 'appendingPathComponent("Storage", isDirectory: true)' "$SETTINGS"
+          grep -q 'appendingPathComponent("XeniOS", isDirectory: true)' "$PLAYER"
+          grep -q 'legacyXeFu' "$SETTINGS"
+          grep -q 'canonicalXeFu' "$SETTINGS"
+          grep -q 'moveItem(at: legacyXeFu, to: canonicalXeFu)' "$SETTINGS"
+          echo "XENIOS_XEFU_SHARED_STORAGE_ROOT_AND_MIGRATION=PASS"
 
       - name: Extract complete Settings, system files, and Xbox model contexts
         shell: bash
