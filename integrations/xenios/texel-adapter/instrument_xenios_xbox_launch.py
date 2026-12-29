@@ -87,7 +87,7 @@ patch(emulator,
   const std::filesystem::path launcher = effective_xefu_path / cvars::xefu_launcher;
   const auto launcher_info = xe::filesystem::GetInfo(launcher);
   const std::string xefu_detail =
-      "xefu_directory=" + xe::path_to_utf8(effective_xefu_path.filename()) +
+      "xefu_directory=" + xe::path_to_utf8(effective_xefu_path) +
       " launcher=" + xe::path_to_utf8(launcher.filename()) +
       " launcher_exists=" +
       std::to_string(launcher_info &&
@@ -137,8 +137,7 @@ patch(emulator,
 '''  X_RESULT result = kernel_state_->FinishLoadingUserModule(module);
   if (XFAILED(result)) {''',
 '''  TexelIOSWindowDiagnosticCString("xenios_user_module_loaded",
-      ("title_id=" + std::to_string(module->title_id()) +
-       " module=" + xe::path_to_utf8(module->name())).c_str());
+      ("title_id=" + std::to_string(module->title_id())).c_str());
   X_RESULT result = kernel_state_->FinishLoadingUserModule(module);
   TexelIOSWindowDiagnosticCString(
       XSUCCEEDED(result) ? "xenios_finish_loading_module_ok"
