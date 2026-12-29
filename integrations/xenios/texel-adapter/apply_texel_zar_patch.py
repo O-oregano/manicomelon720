@@ -50,6 +50,12 @@ replace_once(
     '        case "zar": return .xbox360\n        case "xbe": return .xbox\n        case "wud", "wux", "wua", "rpx", "tmd": return .wiiu\n'
 )
 replace_once(
+    "Texel/Mapping/Models/ConsoleControllerModels.swift",
+    "        case .ps1, .ps2: return PlayStationModels.dualShock(grey: system == .ps1)\\n",
+    "        case .xbox, .xbox360: return SwitchPadModels.proStyle()\\n        case .ps1, .ps2: return PlayStationModels.dualShock(grey: system == .ps1)\\n"
+)
+
+replace_once(
     "Texel/Views/GameLaunch.swift",
     "            || (system == .nintendoSwitch && SwitchCore.isInstalled)",
     "            || (system == .nintendoSwitch && SwitchCore.isInstalled)\n            || (system == .xbox && XeniOSFrameworkAvailability.isInstalled)\n            || (system == .xbox360 && XeniOSFrameworkAvailability.isInstalled)"
