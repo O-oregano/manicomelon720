@@ -1,4 +1,4 @@
-name: Texel build35 settings source audit
+name: Texel build35 settings and Xbox source audit
 
 on:
   workflow_dispatch:
@@ -12,11 +12,11 @@ permissions:
   contents: read
 
 jobs:
-  inspect-settings-entry:
+  inspect-build35:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Download the exact Texel+ 1.0.10 build35 source archive
+      - name: Download exact Texel+ 1.0.10 build35 source
         shell: bash
         run: |
           set -euo pipefail
@@ -32,41 +32,82 @@ jobs:
           fi
           PROJECT="$(find "$RUNNER_TEMP/texel-build35" -type d -name 'Texel.xcodeproj' -print -quit)"
           if [ -z "$PROJECT" ]; then
-            echo "Texel.xcodeproj not found in Texel+ build35 archive"
-            find "$RUNNER_TEMP/texel-build35" -maxdepth 3 -type f | head -80
+            echo "Texel.xcodeproj not found in build35 archive"
             exit 1
           fi
           echo "TEXEL_PROJECT_ROOT=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
           echo "Found project: $PROJECT"
-      - name: Locate SettingsView and existing system-file settings in build35
+
+      - name: Extract complete Settings, system files, and Xbox model contexts
         shell: bash
         run: |
           set -euo pipefail
-          TEXEL_PROJECT_ROOT="$TEXEL_PROJECT_ROOT" AUDIT_OUTPUT="$RUNNER_TEMP/texel-settings-build35-audit.txt" python3 - <<'PY'
+          TEXEL_PROJECT_ROOT="$TEXEL_PROJECT_ROOT" AUDIT_OUTPUT="$RUNNER_TEMP/texel-build35-full-audit.txt" python3 - <<'PY'
           from pathlib import Path
           import os
+
           root = Path(os.environ["TEXEL_PROJECT_ROOT"])
           output = Path(os.environ["AUDIT_OUTPUT"])
-          rows = [f"Texel+ build35 source root: {root}"]
-          candidates = list(root.rglob("AppViews.swift"))
-          if not candidates:
-              candidates = [p for p in root.rglob("*.swift") if "SettingsView" in p.read_text(errors="ignore")]
-          for path in candidates:
-              source = path.read_text(errors="ignore").splitlines()
-              for token in ("struct SettingsView", "SystemFilesView", "settings.systemFiles"):
-                  hits = [i for i, line in enumerate(source) if token in line]
+          files = list(root.rglob("*.swift"))
+          rows = [f"Texel+ 1.0.10 build35 root: {root}"]
+
+          def emit_file(path, start=0, end=None, label=None):
+              lines = path.read_text(errors="ignore").splitlines()
+              stop = len(lines) if end is None else min(len(lines), end)
+              rows.append(f"===== {label or path.relative_to(root)} [{start + 1}-{stop}] =====")
+              rows.extend(f"{i + 1}: {lines[i]}" for i in range(start, stop))
+
+          def emit_type(path, token):
+              lines = path.read_text(errors="ignore").splitlines()
+              hits = [i for i, line in enumerate(lines) if token in line]
+              for hit in hits:
+                  depth = 0
+                  started = False
+                  end = hit
+                  for i in range(hit, len(lines)):
+                      depth += lines[i].count("{") - lines[i].count("}")
+                      if "{" in lines[i]:
+                          started = True
+                      if started and depth <= 0:
+                          end = i + 1
+                          break
+                  emit_file(path, max(0, hit - 5), end, f"{path.relative_to(root)} :: {token}")
+
+          settings_paths = []
+          for path in files:
+              source = path.read_text(errors="ignore")
+              if any(t in source for t in ("struct SettingsView", "struct SystemFilesView", "settings.systemFiles")):
+                  settings_paths.append(path)
+          for path in settings_paths:
+              for token in ("struct SettingsView", "struct SystemFilesView"):
+                  emit_type(path, token)
+              lines = path.read_text(errors="ignore").splitlines()
+              for i, line in enumerate(lines):
+                  if "settings.systemFiles" in line:
+                      emit_file(path, max(0, i - 10), min(len(lines), i + 18), "System files navigation insertion point")
+
+          keywords = ("enum GameSystem", "enum System", "case xbox", "xbox360", "Xbox 360", "Xbox")
+          for path in files:
+              lines = path.read_text(errors="ignore").splitlines()
+              hits = [i for i, line in enumerate(lines) if any(k in line for k in keywords)]
+              if hits and any(k in str(path).lower() for k in ("game", "system", "import", "library", "rom")):
+                  seen = set()
                   for hit in hits:
-                      rows.append(f"===== {path.relative_to(root)} :: {token} =====")
-                      for i in range(max(0, hit - 8), min(len(source), hit + 24)):
-                          rows.append(f"{i + 1}: {source[i]}")
+                      start, end = max(0, hit - 6), min(len(lines), hit + 12)
+                      key = (start, end)
+                      if key not in seen:
+                          seen.add(key)
+                          emit_file(path, start, end, f"Xbox model context: {path.relative_to(root)}")
+
           if len(rows) == 1:
-              raise SystemExit("No SettingsView / SystemFilesView entry points found in build35")
+              raise SystemExit("No Settings/Xbox source contexts found in build35")
           output.write_text("\n".join(rows) + "\n")
           print(output.read_text())
           PY
-      - name: Upload build35 settings source audit
+
+      - name: Upload complete build35 source audit
         uses: actions/upload-artifact@v4
         with:
-          name: texel-build35-settings-source-audit
-          path: ${{ runner.temp }}/texel-settings-build35-audit.txt
+          name: texel-build35-full-source-audit
+          path: ${{ runner.temp }}/texel-build35-full-audit.txt
           retention-days: 7
