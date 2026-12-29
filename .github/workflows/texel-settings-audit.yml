@@ -1,4 +1,4 @@
-name: Texel settings source audit
+name: Texel build35 settings source audit
 
 on:
   workflow_dispatch:
@@ -14,45 +14,59 @@ permissions:
 jobs:
   inspect-settings-entry:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
-      - name: Checkout integration repository
-        uses: actions/checkout@v4
-      - name: Download pinned Texel source
+      - name: Download the exact Texel+ 1.0.10 build35 source archive
         shell: bash
         run: |
           set -euo pipefail
-          git -c http.version=HTTP/1.1 clone --filter=blob:none https://git.intrapixel.com/texel/Texel.git "$RUNNER_TEMP/Texel"
-          git -C "$RUNNER_TEMP/Texel" checkout adb03092da2fec7919fa73d64512d538eb02097a
-      - name: Locate settings view and navigation insertion point
+          curl --fail --location --retry 3 --retry-delay 2 \
+            'https://www.dropbox.com/scl/fi/t6wx0lwsgbx70js371gym/Texel-v1.0.10-plus-35.zip?rlkey=pjvepqln616k512w6itzpmf8d&dl=1' \
+            --output "$RUNNER_TEMP/texel-build35.zip"
+          mkdir -p "$RUNNER_TEMP/texel-build35"
+          unzip -q "$RUNNER_TEMP/texel-build35.zip" -d "$RUNNER_TEMP/texel-build35"
+          if ! find "$RUNNER_TEMP/texel-build35" -type d -name 'Texel.xcodeproj' -print -quit | grep -q .; then
+            while IFS= read -r nested; do
+              unzip -q "$nested" -d "$(dirname "$nested")/nested-source"
+            done < <(find "$RUNNER_TEMP/texel-build35" -type f -name '*.zip')
+          fi
+          PROJECT="$(find "$RUNNER_TEMP/texel-build35" -type d -name 'Texel.xcodeproj' -print -quit)"
+          if [ -z "$PROJECT" ]; then
+            echo "Texel.xcodeproj not found in Texel+ build35 archive"
+            find "$RUNNER_TEMP/texel-build35" -maxdepth 3 -type f | head -80
+            exit 1
+          fi
+          echo "TEXEL_PROJECT_ROOT=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
+          echo "Found project: $PROJECT"
+      - name: Locate SettingsView and existing system-file settings in build35
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
+          TEXEL_PROJECT_ROOT="$TEXEL_PROJECT_ROOT" AUDIT_OUTPUT="$RUNNER_TEMP/texel-settings-build35-audit.txt" python3 - <<'PY'
           from pathlib import Path
-          import re
           import os
-          root = Path(os.environ["RUNNER_TEMP"]) / "Texel"
-          out = Path(os.environ["RUNNER_TEMP"]) / "texel-settings-audit.txt"
-          rows = []
-          for path in sorted((root / "Texel").rglob("*.swift")):
-              try:
-                  source = path.read_text()
-              except Exception:
-                  continue
-              if re.search(r"(struct|class|enum)\s+\w*(Settings|Preference|Configuration)\w*", source) or "SettingsView" in source:
-                  rows.append(f"===== {path.relative_to(root)} =====")
-                  for number, line in enumerate(source.splitlines(), 1):
-                      if re.search(r"Settings|settings|Form\s*\{|List\s*\{|NavigationLink|NavigationStack", line):
-                          rows.append(f"{number}: {line[:240]}")
-          out.write_text("\n".join(rows) + "\n")
-          print(out.read_text())
-          if not rows:
-              raise SystemExit("No settings view candidates found")
+          root = Path(os.environ["TEXEL_PROJECT_ROOT"])
+          output = Path(os.environ["AUDIT_OUTPUT"])
+          rows = [f"Texel+ build35 source root: {root}"]
+          candidates = list(root.rglob("AppViews.swift"))
+          if not candidates:
+              candidates = [p for p in root.rglob("*.swift") if "SettingsView" in p.read_text(errors="ignore")]
+          for path in candidates:
+              source = path.read_text(errors="ignore").splitlines()
+              for token in ("struct SettingsView", "SystemFilesView", "settings.systemFiles"):
+                  hits = [i for i, line in enumerate(source) if token in line]
+                  for hit in hits:
+                      rows.append(f"===== {path.relative_to(root)} :: {token} =====")
+                      for i in range(max(0, hit - 8), min(len(source), hit + 24)):
+                          rows.append(f"{i + 1}: {source[i]}")
+          if len(rows) == 1:
+              raise SystemExit("No SettingsView / SystemFilesView entry points found in build35")
+          output.write_text("\n".join(rows) + "\n")
+          print(output.read_text())
           PY
-      - name: Upload settings source audit
+      - name: Upload build35 settings source audit
         uses: actions/upload-artifact@v4
         with:
-          name: texel-settings-source-audit
-          path: ${{ runner.temp }}/texel-settings-audit.txt
+          name: texel-build35-settings-source-audit
+          path: ${{ runner.temp }}/texel-settings-build35-audit.txt
           retention-days: 7
