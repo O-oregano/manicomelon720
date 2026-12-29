@@ -141,11 +141,14 @@ struct XeniOSXeFuSettingsView: View {
     private final class CallbackBox: @unchecked Sendable {
         let onProgress: @Sendable (Int32) -> Void
         let onCompletion: @Sendable (Int32) -> Void
+        let scopedURLs: [URL]
 
         init(onProgress: @escaping @Sendable (Int32) -> Void,
-             onCompletion: @escaping @Sendable (Int32) -> Void) {
+             onCompletion: @escaping @Sendable (Int32) -> Void,
+             scopedURLs: [URL]) {
             self.onProgress = onProgress
             self.onCompletion = onCompletion
+            self.scopedURLs = scopedURLs
         }
     }
 
@@ -196,14 +199,22 @@ struct XeniOSXeFuSettingsView: View {
 
         installing = true
         progress = 0
+        let scopedURLs = urls.filter { $0.startAccessingSecurityScopedResource() }
         let box = CallbackBox(
             onProgress: { value in
                 Task { @MainActor in self.progress = max(0, min(100, Int(value))) }
             },
             onCompletion: { result in
                 Task { @MainActor in
-                    installing = false
-                    installHandle = nil
+                    if let handle = self.installHandle,
+                       let release = self.frameworkSymbol("xe_texel_xefu_release_install", as: ReleaseFunction.self) {
+                        release(handle)
+                    }
+                    for url in scopedURLs {
+                        url.stopAccessingSecurityScopedResource()
+                    }
+                    self.installing = false
+                    self.installHandle = nil
                     switch result {
                     case 0:
                         self.errorMessage = nil
@@ -216,7 +227,8 @@ struct XeniOSXeFuSettingsView: View {
                     }
                     self.refreshStatus()
                 }
-            }
+            },
+            scopedURLs: scopedURLs
         )
         let opaque = Unmanaged.passRetained(box).toOpaque()
         let cPaths = urls.map { strdup($0.path) }
