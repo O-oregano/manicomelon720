@@ -34,8 +34,6 @@ permissions:
 
 jobs:
   build-texel-with-xenios-adapter:
-    # Temporary safety gate: manual runs only until the build35 source migration is complete.
-    if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
