@@ -16,6 +16,7 @@ on:
       - feature/xenios-profile-keyboard-bridge
       - feature/texel-xenios-full-integration
       - audit/xenios-2.4.9-upgrade-candidate
+      - feature/texel-xbox-original-xefu-ui
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
@@ -464,9 +465,10 @@ jobs:
           cp integrations/xenios/texel-adapter/XeniOSVideoDiagnostics.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/XeniOSZarConverter.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           cp integrations/xenios/texel-adapter/TexelLinkedFolderStore.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
+          cp integrations/xenios/texel-adapter/XeniOSXeFuSettingsView.swift "$TEXEL_ROOT/Texel/Emulation/XeniOS/"
           echo "Fresh XeniOS framework and Swift adapter sources staged in Texel."
 
-      - name: Apply isolated Xbox 360 ZAR integration to Texel source
+      - name: Apply isolated Xbox and Xbox 360 integration to Texel source
         shell: bash
         run: |
           set -euo pipefail
@@ -491,6 +493,7 @@ jobs:
             Texel/Emulation/XeniOS/XeniOSVideoDiagnostics.swift
             Texel/Emulation/XeniOS/XeniOSZarConverter.swift
             Texel/Emulation/XeniOS/TexelLinkedFolderStore.swift
+            Texel/Emulation/XeniOS/XeniOSXeFuSettingsView.swift
           ].each do |relative_path|
             file_ref = project.files.find { |file| file.real_path.to_s == File.join(ENV.fetch('TEXEL_ROOT'), relative_path) }
             file_ref ||= project.main_group.new_file(relative_path)
