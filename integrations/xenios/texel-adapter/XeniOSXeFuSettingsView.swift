@@ -179,7 +179,7 @@ struct XeniOSXeFuSettingsView: View {
               let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return false
         }
-        let root = support.appendingPathComponent("XeniOS/Storage", isDirectory: true)
+        let root = support.appendingPathComponent("Storage", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         } catch {
