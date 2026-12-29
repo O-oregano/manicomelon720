@@ -54,6 +54,8 @@ typedef struct xe_texel_xefu_install xe_texel_xefu_install;
 typedef void (*xe_texel_xefu_progress_callback)(int32_t percent, void* context);
 typedef void (*xe_texel_xefu_completion_callback)(int32_t result, void* context);
 
+// Sets the storage root used by XeniOS before XeFu management.
+xe_texel_result xe_texel_xefu_set_storage_root(const char* storage_path);
 // Returns whether an installed launcher can currently start original Xbox games.
 uint8_t xe_texel_xefu_is_ready(void);
 // Returns whether the XeFu folder contains xbox.xex or at least one XeFu launcher.
