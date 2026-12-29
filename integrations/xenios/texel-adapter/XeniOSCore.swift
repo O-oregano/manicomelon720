@@ -55,6 +55,7 @@ final class XeniOSCore {
     private typealias Detach = @convention(c) (OpaquePointer?) -> Int32
     private typealias Destroy = @convention(c) (OpaquePointer?) -> Void
     private typealias XeFuReady = @convention(c) () -> UInt8
+    private typealias SetXeFuStorageRoot = @convention(c) (UnsafePointer<CChar>?) -> Int32
 
     private let handle: UnsafeMutableRawPointer
     private let abiVersion: ABIVersion
@@ -65,6 +66,7 @@ final class XeniOSCore {
     private let detachView: Detach
     private let destroySession: Destroy
     private let xeFuReady: XeFuReady
+    private let setXeFuStorageRoot: SetXeFuStorageRoot
     private var session: OpaquePointer?
     private var attached = false
     private var initialized = false
@@ -102,10 +104,19 @@ final class XeniOSCore {
         detachView = try symbol("xe_texel_session_detach_ios_view", as: Detach.self)
         destroySession = try symbol("xe_texel_session_destroy", as: Destroy.self)
         xeFuReady = try symbol("xe_texel_xefu_is_ready", as: XeFuReady.self)
+        setXeFuStorageRoot = try symbol("xe_texel_xefu_set_storage_root", as: SetXeFuStorageRoot.self)
 
         Self.videoLogger.notice("Framework loaded; C ABI version=\(self.abiVersion(), privacy: .public)")
         guard abiVersion() == 4 else {
             throw CoreError.engineFailure("ABI version check", Int32(abiVersion()))
+        }
+
+        // XeFu's official path resolver reads cvars::storage_root. Set it on every
+        // player launch, before the emulator session is created, even if Settings
+        // has never been opened in this app process.
+        let storageRootResult = storagePath.withCString { setXeFuStorageRoot($0) }
+        guard storageRootResult == 0 else {
+            throw CoreError.engineFailure("XeFu storage root configuration", storageRootResult)
         }
 
         var created: OpaquePointer?
