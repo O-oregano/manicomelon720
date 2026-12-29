@@ -65,6 +65,9 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
 
     func makeUIViewController(context: Context) -> XeniOSHostViewController {
         let controller = XeniOSHostViewController()
+        controller.onLayoutChanged = { [weak coordinator = context.coordinator] in
+            coordinator?.layoutChanged()
+        }
         controller.onDidAppear = { [weak controller, weak coordinator = context.coordinator] in
             guard let controller, let coordinator else { return }
             coordinator.start(surface: controller.surface, viewController: controller)
@@ -154,6 +157,10 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
             }
         }
 
+        func layoutChanged() {
+            core?.notifyLayoutChanged()
+        }
+
         func stop() {
             XeniOSVideoDiagnostics.append("Swift: player stop requested")
             XeniOSControllerDiagnostics.shared.stopMonitoring()
@@ -175,6 +182,8 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
 private final class XeniOSHostViewController: UIViewController {
     let surface = XeniOSSurfaceView()
     var onDidAppear: (() -> Void)?
+    var onLayoutChanged: (() -> Void)?
+    private var lastReportedBounds: CGRect = .null
 
     override func loadView() {
         let root = UIView()
@@ -188,6 +197,14 @@ private final class XeniOSHostViewController: UIViewController {
             surface.bottomAnchor.constraint(equalTo: root.bottomAnchor)
         ])
         view = root
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let currentBounds = view.bounds
+        guard currentBounds != lastReportedBounds else { return }
+        lastReportedBounds = currentBounds
+        onLayoutChanged?()
     }
 
     override func viewDidAppear(_ animated: Bool) {
