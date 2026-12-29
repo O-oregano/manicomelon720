@@ -47,11 +47,20 @@ replace_once(
     "    if (xe::utf8::equal_case(extension, \".xbe\")) {\n"
     "      xbe_name = path.filename().string();\n"
     "    }\n"
+    "    const std::string dispatch_detail =\n"
+    "        \"path=\" + xe::path_to_utf8(path) +\n"
+    "        \" extension=\" + extension +\n"
+    "        \" storage_root=\" + xe::path_to_utf8(storage_root_) +\n"
+    "        \" xefu_path=\" + xe::path_to_utf8(xefu_path()) +\n"
+    "        \" cvar_xefu_path=\" + xe::path_to_utf8(cvars::xefu_path) +\n"
+    "        \" launcher=\" + cvars::xefu_launcher;\n"
+    "    TexelIOSWindowDiagnosticCString(\n"
+    "        \"xenios_forced_xbox_original_dispatch\", dispatch_detail.c_str());\n"
     "    XELOGI(\"Texel platform hint: original Xbox; launching through XeFu\");\n"
     "    return LaunchXboxOriginal(path, xbe_name);\n"
     "  }\n"
     "  if (!package_path.empty()) {",
-    "forced original Xbox XeFu dispatch",
+    "forced original Xbox dispatch with effective storage and launcher diagnostics",
 )
 replace_once(
     source_path,
