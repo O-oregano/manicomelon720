@@ -4,6 +4,7 @@
 #include <memory>
 #include <new>
 #include <vector>
+#include <filesystem>
 
 #include "xe_texel_host.h"
 #include "xenia/ui/ios/launcher/ios_xefu.h"
@@ -57,8 +58,9 @@ extern "C" xe_texel_xefu_install* xe_texel_xefu_install_paths(
       delete task;
       return nullptr;
     }
+    const bool is_directory = std::filesystem::is_directory(paths[i]);
     NSURL* url = [NSURL fileURLWithFileSystemRepresentation:paths[i]
-                                                isDirectory:NO
+                                                isDirectory:is_directory
                                               relativeToURL:nil];
     if (!url) {
       delete task;
