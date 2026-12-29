@@ -126,6 +126,7 @@ struct XeniOSXeFuSettingsView: View {
         }
     }
 
+    private typealias SetStorageRootFunction = @convention(c) (UnsafePointer<CChar>?) -> Int32
     private typealias StatusFunction = @convention(c) () -> UInt8
     private typealias SizeFunction = @convention(c) () -> UInt64
     private typealias RemoveFunction = @convention(c) () -> UInt8
@@ -178,8 +179,23 @@ struct XeniOSXeFuSettingsView: View {
         return nil
     }
 
+    private func configureStorageRoot() -> Bool {
+        guard let setRoot = frameworkSymbol("xe_texel_xefu_set_storage_root", as: SetStorageRootFunction.self),
+              let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return false
+        }
+        let root = support.appendingPathComponent("XeniOS/Storage", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        } catch {
+            return false
+        }
+        return root.path.withCString { setRoot($0) == 0 }
+    }
+
     private func refreshStatus() {
-        guard let installedFunction = frameworkSymbol("xe_texel_xefu_is_installed", as: StatusFunction.self),
+        guard configureStorageRoot(),
+              let installedFunction = frameworkSymbol("xe_texel_xefu_is_installed", as: StatusFunction.self),
               let readyFunction = frameworkSymbol("xe_texel_xefu_is_ready", as: StatusFunction.self),
               let sizeFunction = frameworkSymbol("xe_texel_xefu_installed_size", as: SizeFunction.self) else {
             errorMessage = "Esta compilación no incluye el administrador XeFu de XeniOS."
@@ -191,6 +207,10 @@ struct XeniOSXeFuSettingsView: View {
     }
 
     private func beginInstall(_ urls: [URL]) {
+        guard configureStorageRoot() else {
+            errorMessage = "No se pudo preparar el almacenamiento de XeniOS."
+            return
+        }
         guard !urls.isEmpty,
               let installFunction = frameworkSymbol("xe_texel_xefu_install_paths", as: InstallFunction.self) else {
             errorMessage = "No se encontró el instalador XeFu de XeniOS."
@@ -256,6 +276,10 @@ struct XeniOSXeFuSettingsView: View {
     }
 
     private func removeInstallation() {
+        guard configureStorageRoot() else {
+            errorMessage = "No se pudo preparar el almacenamiento de XeniOS."
+            return
+        }
         guard let removeFunction = frameworkSymbol("xe_texel_xefu_remove", as: RemoveFunction.self) else {
             errorMessage = "No se encontró la función para administrar XeFu."
             return
