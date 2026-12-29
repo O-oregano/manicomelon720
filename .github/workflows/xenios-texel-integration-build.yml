@@ -106,6 +106,15 @@ jobs:
             sed -n "${start},${end}p" "$TEXEL_ROOT/$file"
           done
 
+      - name: Locate Texel settings entry points for XeFu manager
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "===== Settings-related Swift files ====="
+          find "$TEXEL_ROOT/Texel" -type f -name '*.swift' | grep -Ei 'setting|preference|configuration' | sort || true
+          echo "===== Settings views and navigation references ====="
+          grep -R -n -E 'struct .*Settings|SettingsView|NavigationLink.*Settings|settings' "$TEXEL_ROOT/Texel" --include='*.swift' | head -240 || true
+
       - name: Checkout pinned XeniOS source for fresh engine build
         uses: actions/checkout@v4
         with:
