@@ -16,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Checkout integration patch scripts
+        uses: actions/checkout@v4
+
       - name: Download exact Texel+ 1.0.10 build35 source
         shell: bash
         run: |
@@ -37,6 +40,16 @@ jobs:
           fi
           echo "TEXEL_PROJECT_ROOT=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
           echo "Found project: $PROJECT"
+
+      - name: Dry-run Xbox and XeFu source integration against build35
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEXEL_ROOT="$TEXEL_PROJECT_ROOT" python3 integrations/xenios/texel-adapter/apply_texel_zar_patch.py
+          grep -q 'case .xbox: "Xbox"' "$TEXEL_PROJECT_ROOT/Texel/Models/GameSystem.swift"
+          grep -q 'XeniOSXeFuSettingsView()' "$TEXEL_PROJECT_ROOT/Texel/Views/SystemFilesView.swift"
+          grep -q 'XeniOSPlayerView(game: game)' "$TEXEL_PROJECT_ROOT/Texel/Views/GameLaunch.swift"
+          echo "BUILD35_SOURCE_PATCH=PASS"
 
       - name: Extract complete Settings, system files, and Xbox model contexts
         shell: bash
