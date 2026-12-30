@@ -70,6 +70,7 @@ target_link_libraries(xenia-texel-host PRIVATE
   "-framework GameController"
   "-framework Metal"
   "-framework MetalKit"
+  "-framework MetricKit"
   "-framework QuartzCore"
   "-framework Security"
   "-framework UIKit"
