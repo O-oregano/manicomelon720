@@ -27,7 +27,8 @@ add_library(xenia-texel-host SHARED
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/game/ios_metal_view.mm"
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/game/surface_ios.mm"
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/game/window_ios.mm"
-  ios_host_warning_stub.cc
+  # Do not compile ios_host_warning_stub.cc: the upstream xenia-ui-ios archive
+  # already provides xe_ios_show_host_warning via ios_status_toast.mm.
   ios_host_link_stubs.cc
 )
 set_target_properties(xenia-texel-host PROPERTIES
