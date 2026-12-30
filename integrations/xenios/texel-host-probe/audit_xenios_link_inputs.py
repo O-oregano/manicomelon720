@@ -12,6 +12,26 @@ toast_source = root / "xenios/src/xenia/ui/ios/shared/ios_status_toast.mm"
 
 errors = []
 
+# Parse the target's actual source list; comments are deliberately ignored.
+match = re.search(r"add_library\(xenia-texel-host SHARED(.*?)\n\)", host_cmake, re.S)
+if not match:
+    errors.append("Could not parse xenia-texel-host source list.")
+    entries = []
+else:
+    entries = []
+    for line in match.group(1).splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line and not line.startswith('"'):
+            entries.append(line)
+        elif line.startswith('"') and line.endswith('"'):
+            entries.append(line.strip('"'))
+
+if any(Path(entry).name == "ios_host_warning_stub.cc" for entry in entries):
+    errors.append(
+        "ios_host_warning_stub.cc is still compiled into xenia-texel-host; "
+        "XeniOS already defines xe_ios_show_host_warning in ios_status_toast.mm."
+    )
+
 if not upstream_cmake.is_file():
     errors.append("Missing upstream xenia-ui-ios CMakeLists.txt.")
 else:
@@ -32,42 +52,9 @@ else:
             f"Expected exactly one upstream xe_ios_show_host_warning definition; found {len(definitions)}."
         )
 
-# Parse explicit source entries before checking the removed shim. A comment may
-# mention the shim as documentation and must not be mistaken for a compiled source.
-match = re.search(r"add_library\\(xenia-texel-host SHARED(.*?)\\n\\)", host_cmake, re.S)
-if not match:
-    errors.append("Could not parse xenia-texel-host source list.")
-    entries = []
-else:
-    entries = []
-    for line in match.group(1).splitlines():
-        line = line.split("#", 1)[0].strip()
-        if line and not line.startswith('"'):
-            entries.append(line)
-        elif line.startswith('"') and line.endswith('"'):
-            entries.append(line.strip('"'))
-
-if any(Path(entry).name == "ios_host_warning_stub.cc" for entry in entries):
-    errors.append(
-        "ios_host_warning_stub.cc is still compiled into xenia-texel-host; "
-        "XeniOS already defines xe_ios_show_host_warning in ios_status_toast.mm."
-    )
-
-# Check explicit source entries in the probe target for accidental duplicates.
-match = re.search(r"add_library\(xenia-texel-host SHARED(.*?)\n\)", host_cmake, re.S)
-if not match:
-    errors.append("Could not parse xenia-texel-host source list.")
-else:
-    entries = []
-    for line in match.group(1).splitlines():
-        line = line.split("#", 1)[0].strip()
-        if line and not line.startswith('"'):
-            entries.append(line)
-        elif line.startswith('"') and line.endswith('"'):
-            entries.append(line.strip('"'))
-    duplicates = sorted({entry for entry in entries if entries.count(entry) > 1})
-    if duplicates:
-        errors.append("Duplicate probe source entries: " + ", ".join(duplicates))
+duplicates = sorted({entry for entry in entries if entries.count(entry) > 1})
+if duplicates:
+    errors.append("Duplicate probe source entries: " + ", ".join(duplicates))
 
 if errors:
     print("XENIOS_LINK_INPUT_AUDIT=FAIL")
