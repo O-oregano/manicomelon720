@@ -66,6 +66,7 @@
 
 - (void)setOverlay:(XeniaTouchControlsOverlayView*)overlay {
   overlay_ = overlay;
+  [view_controller_.view bringSubviewToFront:editor_button_];
   __unsafe_unretained TexelTouchLayoutHost* weakSelf = self;
   overlay_.doneEditingHandler = ^{
     [weakSelf->overlay_ setEditingControlsEnabled:NO animated:YES];
