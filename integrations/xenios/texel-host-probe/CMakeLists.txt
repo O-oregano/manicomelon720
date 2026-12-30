@@ -27,6 +27,9 @@ set_target_properties(xenia-texel-host PROPERTIES
 target_include_directories(xenia-texel-host PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}"
   "${PROJECT_SOURCE_DIR}/third_party/rapidjson/include"
+  # Headers reached through Metal shader translation include glslang/Include/*.
+  # The glslang submodule root (not its parent third_party/) is the required prefix.
+  "${PROJECT_SOURCE_DIR}/third_party/glslang"
 )
 xe_embed_compressed_bundle(xenia-texel-host
   "${XENIA_DATA_REPOS_DIR}/x360db/games.json"
