@@ -3,6 +3,7 @@ name: XeniOS Texel integration build
 # Integration pass: verify XeFu readiness bridge and linked-folder service in Texel.
 # Rebuild trigger: XeniOS shader compiler path export fix.
 # Run 40: clean push-triggered retry after inspecting run 39.
+# Rebuild trigger: compile the safe in-process Xbox Original XeFu handoff bridge.
 
 on:
   workflow_dispatch:
