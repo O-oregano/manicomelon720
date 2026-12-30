@@ -11,11 +11,6 @@ upstream_cmake = root / "xenios/src/xenia/ui/ios/CMakeLists.txt"
 toast_source = root / "xenios/src/xenia/ui/ios/shared/ios_status_toast.mm"
 
 errors = []
-if "ios_host_warning_stub.cc" in host_cmake:
-    errors.append(
-        "ios_host_warning_stub.cc is still compiled into xenia-texel-host; "
-        "XeniOS already defines xe_ios_show_host_warning in ios_status_toast.mm."
-    )
 
 if not upstream_cmake.is_file():
     errors.append("Missing upstream xenia-ui-ios CMakeLists.txt.")
@@ -36,6 +31,27 @@ else:
         errors.append(
             f"Expected exactly one upstream xe_ios_show_host_warning definition; found {len(definitions)}."
         )
+
+# Parse explicit source entries before checking the removed shim. A comment may
+# mention the shim as documentation and must not be mistaken for a compiled source.
+match = re.search(r"add_library\\(xenia-texel-host SHARED(.*?)\\n\\)", host_cmake, re.S)
+if not match:
+    errors.append("Could not parse xenia-texel-host source list.")
+    entries = []
+else:
+    entries = []
+    for line in match.group(1).splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line and not line.startswith('"'):
+            entries.append(line)
+        elif line.startswith('"') and line.endswith('"'):
+            entries.append(line.strip('"'))
+
+if any(Path(entry).name == "ios_host_warning_stub.cc" for entry in entries):
+    errors.append(
+        "ios_host_warning_stub.cc is still compiled into xenia-texel-host; "
+        "XeniOS already defines xe_ios_show_host_warning in ios_status_toast.mm."
+    )
 
 # Check explicit source entries in the probe target for accidental duplicates.
 match = re.search(r"add_library\(xenia-texel-host SHARED(.*?)\n\)", host_cmake, re.S)
