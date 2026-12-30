@@ -20,7 +20,9 @@ struct TexelTouchHost {
 }  // namespace
 
 extern "C" void* xe_texel_touch_layout_host_create(
-    xe::hid::touch::IOSTouchRuntimeModel*, XeniaTouchControlsOverlayView*, UIViewController*);
+    xe::hid::touch::IOSTouchRuntimeModel*, UIViewController*);
+extern "C" XeniaIOSTouchLayoutUICoordinator* xe_texel_touch_layout_host_coordinator(void*);
+extern "C" void xe_texel_touch_layout_host_set_overlay(void*, XeniaTouchControlsOverlayView*);
 extern "C" void xe_texel_touch_layout_host_destroy(void*);
 
 extern "C" bool xe_texel_touch_host_prompt_text(
@@ -46,10 +48,17 @@ extern "C" void* xe_texel_touch_host_attach(
     UIView* surface = (UIView*)metal_view;
     UIViewController* controller = (UIViewController*)view_controller;
     host->view_controller = controller;
+    host->layout_host = xe_texel_touch_layout_host_create(
+        host->runtime_model.get(), controller);
+    if (!host->layout_host) {
+      context->set_touch_runtime_model(nullptr);
+      delete host;
+      return nullptr;
+    }
     XeniaTouchControlsOverlayView* overlay =
         [[XeniaTouchControlsOverlayView alloc]
             initWithRuntimeModel:host->runtime_model.get()
-                 layoutCoordinator:nil];
+                 layoutCoordinator:xe_texel_touch_layout_host_coordinator(host->layout_host)];
     if (!overlay) {
       context->set_touch_runtime_model(nullptr);
       delete host;
@@ -63,16 +72,7 @@ extern "C" void* xe_texel_touch_host_attach(
     [controller.view addSubview:overlay];
     [overlay setGameplayOverlayVisible:YES animated:NO];
     host->overlay = overlay;
-    host->layout_host = xe_texel_touch_layout_host_create(
-        host->runtime_model.get(), overlay, controller);
-    if (!host->layout_host) {
-      [overlay removeFromSuperview];
-      [overlay release];
-      host->overlay = nil;
-      context->set_touch_runtime_model(nullptr);
-      delete host;
-      return nullptr;
-    }
+    xe_texel_touch_layout_host_set_overlay(host->layout_host, overlay);
     context->set_keyboard_prompt_callback([host](
         const std::string& title, const std::string& description,
         const std::string& default_text, size_t max_length,
@@ -83,6 +83,13 @@ extern "C" void* xe_texel_touch_host_attach(
     });
     return host;
   } catch (...) {
+    context->set_keyboard_prompt_callback({});
+    if (host->layout_host) xe_texel_touch_layout_host_destroy(host->layout_host);
+    if (host->overlay) {
+      [host->overlay removeFromSuperview];
+      [host->overlay release];
+      host->overlay = nil;
+    }
     context->set_touch_runtime_model(nullptr);
     delete host;
     return nullptr;
