@@ -80,7 +80,7 @@ struct xe_texel_session {
   std::atomic<uint32_t> pause_desired{0};
   std::mutex pause_state_mutex;
   bool pause_applied = false;
-  bool pause_game_running = false;
+  std::atomic<bool> pause_game_running{false};
   std::shared_ptr<struct xe_texel_gpu_pause_hold> gpu_pause_hold;
 };
 
@@ -193,7 +193,7 @@ struct xe_texel_gpu_pause_hold {
 static void xe_texel_reconcile_pause(xe_texel_session* session) {
   if (!session || !session->emulator) return;
   for (;;) {
-    const bool want = session->pause_game_running &&
+    const bool want = session->pause_game_running.load(std::memory_order_acquire) &&
         session->pause_desired.load(std::memory_order_acquire) != 0;
     if (want == session->pause_applied) return;
     xe::Emulator* emulator = session->emulator.get();
@@ -267,7 +267,7 @@ static void xe_texel_end_pause_bridge(xe_texel_session* session) {
   if (!session) return;
   session->ios_context.set_emulation_pause_callback({});
   session->pause_desired.store(0, std::memory_order_release);
-  session->pause_game_running = false;
+  session->pause_game_running.store(false, std::memory_order_release);
   if (session->pause_queue) {
     dispatch_sync(session->pause_queue, ^{ xe_texel_reconcile_pause(session); });
     dispatch_release(session->pause_queue);
@@ -807,7 +807,7 @@ extern "C" xe_texel_result xe_texel_session_launch_path_for_platform(
     return XE_TEXEL_INVALID_STATE;
   }
   try {
-    session->pause_game_running = true;
+    session->pause_game_running.store(true, std::memory_order_release);
     const auto hint = static_cast<xe::Emulator::LaunchPlatformHint>(platform);
     const char* platform_name =
         platform == XE_TEXEL_PLATFORM_XBOX_ORIGINAL ? "xbox_original" :
