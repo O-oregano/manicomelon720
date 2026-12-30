@@ -10,8 +10,9 @@
 
 @interface TexelTouchLayoutHost : NSObject <XeniaIOSTouchLayoutUICoordinatorHost, UIDocumentPickerDelegate>
 - (instancetype)initWithRuntime:(xe::hid::touch::IOSTouchRuntimeModel*)runtime
-                        overlay:(XeniaTouchControlsOverlayView*)overlay
                  viewController:(UIViewController*)viewController;
+- (XeniaIOSTouchLayoutUICoordinator*)coordinator;
+- (void)setOverlay:(XeniaTouchControlsOverlayView*)overlay;
 - (void)enableEditor;
 - (void)applyDefaultLayout;
 @end
@@ -27,12 +28,10 @@
 }
 
 - (instancetype)initWithRuntime:(xe::hid::touch::IOSTouchRuntimeModel*)runtime
-                        overlay:(XeniaTouchControlsOverlayView*)overlay
                  viewController:(UIViewController*)viewController {
   self = [super init];
   if (self) {
     runtime_ = runtime;
-    overlay_ = overlay;
     view_controller_ = viewController;
     coordinator_ = [[XeniaIOSTouchLayoutUICoordinator alloc] initWithHost:self];
     [coordinator_ applyLayoutModelForTitleID:0];
@@ -51,11 +50,7 @@
       [editor_button_.leadingAnchor constraintEqualToAnchor:viewController.view.safeAreaLayoutGuide.leadingAnchor constant:12],
       [editor_button_.topAnchor constraintEqualToAnchor:viewController.view.safeAreaLayoutGuide.topAnchor constant:10]
     ]];
-    __unsafe_unretained TexelTouchLayoutHost* weakSelf = self;
-    overlay_.doneEditingHandler = ^{
-      [weakSelf->overlay_ setEditingControlsEnabled:NO animated:YES];
-      weakSelf->editor_button_.hidden = NO;
-    };
+
   }
   return self;
 }
@@ -65,6 +60,17 @@
   [coordinator_ release];
   [editor_button_ removeFromSuperview];
   [super dealloc];
+}
+
+- (XeniaIOSTouchLayoutUICoordinator*)coordinator { return coordinator_; }
+
+- (void)setOverlay:(XeniaTouchControlsOverlayView*)overlay {
+  overlay_ = overlay;
+  __unsafe_unretained TexelTouchLayoutHost* weakSelf = self;
+  overlay_.doneEditingHandler = ^{
+    [weakSelf->overlay_ setEditingControlsEnabled:NO animated:YES];
+    weakSelf->editor_button_.hidden = NO;
+  };
 }
 
 - (void)applyDefaultLayout { [coordinator_ applyLayoutModelForTitleID:0]; }
@@ -147,11 +153,17 @@
 @end
 
 extern "C" void* xe_texel_touch_layout_host_create(
-    xe::hid::touch::IOSTouchRuntimeModel* runtime,
-    XeniaTouchControlsOverlayView* overlay, UIViewController* view_controller) {
-  if (!runtime || !overlay || !view_controller || ![NSThread isMainThread]) return nullptr;
-  return [[TexelTouchLayoutHost alloc] initWithRuntime:runtime overlay:overlay
-                                        viewController:view_controller];
+    xe::hid::touch::IOSTouchRuntimeModel* runtime, UIViewController* view_controller) {
+  if (!runtime || !view_controller || ![NSThread isMainThread]) return nullptr;
+  return [[TexelTouchLayoutHost alloc] initWithRuntime:runtime viewController:view_controller];
+}
+
+extern "C" XeniaIOSTouchLayoutUICoordinator* xe_texel_touch_layout_host_coordinator(void* opaque_host) {
+  return [(TexelTouchLayoutHost*)opaque_host coordinator];
+}
+
+extern "C" void xe_texel_touch_layout_host_set_overlay(void* opaque_host, XeniaTouchControlsOverlayView* overlay) {
+  [(TexelTouchLayoutHost*)opaque_host setOverlay:overlay];
 }
 
 extern "C" void xe_texel_touch_layout_host_destroy(void* opaque_host) {
