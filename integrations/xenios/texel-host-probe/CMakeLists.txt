@@ -18,7 +18,6 @@ add_library(xenia-texel-host SHARED
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/gpu_lab/metal_pass_metrics.cc"
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/gpu_lab/metal_trace_viewer.cc"
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/gpu_lab/trace_viewer_ios.mm"
-  ios_host_link_stubs.cc
   # XeniOS' iOS guest-prompt context and UIKit document picker are host
   # services needed by kernel/core even when the desktop launcher is omitted.
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/app/windowed_app_context_ios.mm"
