@@ -13,6 +13,7 @@
                         overlay:(XeniaTouchControlsOverlayView*)overlay
                  viewController:(UIViewController*)viewController;
 - (void)enableEditor;
+- (void)applyDefaultLayout;
 @end
 
 @implementation TexelTouchLayoutHost {
@@ -34,6 +35,7 @@
     overlay_ = overlay;
     view_controller_ = viewController;
     coordinator_ = [[XeniaIOSTouchLayoutUICoordinator alloc] initWithHost:self];
+    [coordinator_ applyLayoutModelForTitleID:0];
     editor_button_ = [UIButton buttonWithType:UIButtonTypeSystem];
     [editor_button_ setTitle:@"Controls" forState:UIControlStateNormal];
     editor_button_.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
@@ -63,6 +65,8 @@
   [editor_button_ removeFromSuperview];
   [super dealloc];
 }
+
+- (void)applyDefaultLayout { [coordinator_ applyLayoutModelForTitleID:0]; }
 
 - (void)enableEditor {
   editor_button_.hidden = YES;
@@ -154,5 +158,5 @@ extern "C" void xe_texel_touch_layout_host_destroy(void* opaque_host) {
 }
 
 extern "C" void xe_texel_touch_layout_host_apply_default(void* opaque_host) {
-  [(TexelTouchLayoutHost*)opaque_host]->coordinator_; // intentionally unavailable outside the class
+  [(TexelTouchLayoutHost*)opaque_host applyDefaultLayout];
 }
