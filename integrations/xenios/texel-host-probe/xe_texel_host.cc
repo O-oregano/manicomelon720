@@ -46,6 +46,9 @@ extern "C" void* xe_texel_touch_host_attach(
     void* view_controller);
 extern "C" void xe_texel_touch_host_detach(
     void* touch_host, xe::ui::IOSWindowedAppContext* context);
+extern "C" bool xe_texel_touch_host_show_xbox_menu(void* touch_host);
+extern "C" bool xe_texel_touch_host_hide_xbox_menu(void* touch_host);
+extern "C" void xe_texel_touch_host_set_game_title(void* touch_host, const char* title);
 extern "C" bool xe_texel_touch_host_prompt_text(
     void* touch_host, const char* title, const char* description,
     const char* default_text, size_t max_length, std::string* text_out,
@@ -674,6 +677,34 @@ extern "C" xe_texel_result xe_texel_session_notify_layout_changed(
   return XE_TEXEL_OK;
 }
 
+extern "C" xe_texel_result xe_texel_session_show_xbox_menu(
+    xe_texel_session* session) {
+  if (!session || !session->touch_host ||
+      !session->pause_game_running.load(std::memory_order_acquire)) {
+    return XE_TEXEL_INVALID_STATE;
+  }
+  return xe_texel_touch_host_show_xbox_menu(session->touch_host)
+             ? XE_TEXEL_OK : XE_TEXEL_HOST_VIEW_FAILED;
+}
+
+extern "C" xe_texel_result xe_texel_session_hide_xbox_menu(
+    xe_texel_session* session) {
+  if (!session || !session->touch_host) return XE_TEXEL_INVALID_STATE;
+  return xe_texel_touch_host_hide_xbox_menu(session->touch_host)
+             ? XE_TEXEL_OK : XE_TEXEL_HOST_VIEW_FAILED;
+}
+
+extern "C" xe_texel_result xe_texel_session_set_user_paused(
+    xe_texel_session* session, uint8_t paused) {
+  if (!session || !session->initialized ||
+      !session->pause_game_running.load(std::memory_order_acquire)) {
+    return XE_TEXEL_INVALID_STATE;
+  }
+  session->ios_context.SetEmulationPaused(
+      xe::ui::IOSWindowedAppContext::EmulationPauseReason::kUser, paused != 0);
+  return XE_TEXEL_OK;
+}
+
 extern "C" xe_texel_result xe_texel_session_initialize(
     xe_texel_session* session, uint8_t use_interpreter) {
   if (!session) {
@@ -821,7 +852,12 @@ extern "C" xe_texel_result xe_texel_session_launch_path_for_platform(
         XSUCCEEDED(status) ? "xenios_launch_path_accepted"
                            : "xenios_launch_path_failed",
         ("LaunchPath status=" + std::to_string(static_cast<int>(status))).c_str());
-    if (XFAILED(status)) session->pause_game_running = false;
+    if (XFAILED(status)) {
+      session->pause_game_running.store(false, std::memory_order_release);
+    } else {
+      const std::string title = std::filesystem::path(game_path).stem().string();
+      xe_texel_touch_host_set_game_title(session->touch_host, title.c_str());
+    }
     return XSUCCEEDED(status) ? XE_TEXEL_OK : XE_TEXEL_LAUNCH_FAILED;
   } catch (...) {
     TexelIOSWindowDiagnosticCString("xenios_launch_path_exception",

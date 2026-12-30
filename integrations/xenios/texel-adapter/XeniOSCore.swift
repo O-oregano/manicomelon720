@@ -59,6 +59,9 @@ final class XeniOSCore {
     private typealias Destroy = @convention(c) (OpaquePointer?) -> Void
     private typealias XeFuReady = @convention(c) () -> UInt8
     private typealias SetXeFuStorageRoot = @convention(c) (UnsafePointer<CChar>?) -> Int32
+    private typealias ShowXboxMenu = @convention(c) (OpaquePointer?) -> Int32
+    private typealias HideXboxMenu = @convention(c) (OpaquePointer?) -> Int32
+    private typealias SetUserPaused = @convention(c) (OpaquePointer?, UInt8) -> Int32
 
     private let handle: UnsafeMutableRawPointer
     private let abiVersion: ABIVersion
@@ -71,6 +74,9 @@ final class XeniOSCore {
     private let destroySession: Destroy
     private let xeFuReady: XeFuReady
     private let setXeFuStorageRoot: SetXeFuStorageRoot
+    private let showXboxMenuFunction: ShowXboxMenu
+    private let hideXboxMenuFunction: HideXboxMenu
+    private let setUserPausedFunction: SetUserPaused
     private var session: OpaquePointer?
     private var attached = false
     private var initialized = false
@@ -112,6 +118,9 @@ final class XeniOSCore {
         destroySession = try symbol("xe_texel_session_destroy", as: Destroy.self)
         xeFuReady = try symbol("xe_texel_xefu_is_ready", as: XeFuReady.self)
         setXeFuStorageRoot = try symbol("xe_texel_xefu_set_storage_root", as: SetXeFuStorageRoot.self)
+        showXboxMenuFunction = try symbol("xe_texel_session_show_xbox_menu", as: ShowXboxMenu.self)
+        hideXboxMenuFunction = try symbol("xe_texel_session_hide_xbox_menu", as: HideXboxMenu.self)
+        setUserPausedFunction = try symbol("xe_texel_session_set_user_paused", as: SetUserPaused.self)
 
         Self.videoLogger.notice("Framework loaded; C ABI version=\(self.abiVersion(), privacy: .public)")
         guard abiVersion() == 5 else {
@@ -213,6 +222,24 @@ final class XeniOSCore {
         self.session = nil
         attached = false
         initialized = false
+    }
+
+    func showXboxMenu() {
+        guard let session else { return }
+        let result = showXboxMenuFunction(session)
+        if result != 0 { XeniOSVideoDiagnostics.append("Swift: native Xbox menu request returned \(result)") }
+    }
+
+    func hideXboxMenu() {
+        guard let session else { return }
+        let result = hideXboxMenuFunction(session)
+        if result != 0 { XeniOSVideoDiagnostics.append("Swift: native Xbox menu hide returned \(result)") }
+    }
+
+    func setUserPaused(_ paused: Bool) {
+        guard let session else { return }
+        let result = setUserPausedFunction(session, paused ? 1 : 0)
+        if result != 0 { XeniOSVideoDiagnostics.append("Swift: user pause request returned \(result)") }
     }
 
     /// Check whether XeniOS has the XeFu Xbox-original compatibility launcher installed.

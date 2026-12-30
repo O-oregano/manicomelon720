@@ -16,6 +16,7 @@ struct TexelTouchHost {
   XeniaTouchControlsOverlayView* overlay = nil;
   UIViewController* view_controller = nil;  // Owned by Texel.
   void* layout_host = nullptr;
+  void* menu_host = nullptr;
 };
 }  // namespace
 
@@ -24,6 +25,11 @@ extern "C" void* xe_texel_touch_layout_host_create(
 extern "C" XeniaIOSTouchLayoutUICoordinator* xe_texel_touch_layout_host_coordinator(void*);
 extern "C" void xe_texel_touch_layout_host_set_overlay(void*, XeniaTouchControlsOverlayView*);
 extern "C" void xe_texel_touch_layout_host_destroy(void*);
+extern "C" void* xe_texel_menu_host_attach(void*, xe::ui::IOSWindowedAppContext*, XeniaTouchControlsOverlayView*);
+extern "C" void xe_texel_menu_host_detach(void*);
+extern "C" void xe_texel_menu_host_show(void*);
+extern "C" void xe_texel_menu_host_hide(void*);
+extern "C" void xe_texel_menu_host_set_title(void*, const char*);
 
 extern "C" bool xe_texel_touch_host_prompt_text(
     void* opaque_host, const char* title, const char* description,
@@ -75,6 +81,7 @@ extern "C" void* xe_texel_touch_host_attach(
     [overlay setGameplayOverlayVisible:YES animated:NO];
     host->overlay = overlay;
     xe_texel_touch_layout_host_set_overlay(host->layout_host, overlay);
+    host->menu_host = xe_texel_menu_host_attach(controller, context, overlay);
     context->set_keyboard_prompt_callback([host](
         const std::string& title, const std::string& description,
         const std::string& default_text, size_t max_length,
@@ -86,6 +93,7 @@ extern "C" void* xe_texel_touch_host_attach(
     return host;
   } catch (...) {
     context->set_keyboard_prompt_callback({});
+    if (host->menu_host) xe_texel_menu_host_detach(host->menu_host);
     if (host->layout_host) xe_texel_touch_layout_host_destroy(host->layout_host);
     if (host->overlay) {
       [host->overlay removeFromSuperview];
@@ -188,6 +196,10 @@ extern "C" void xe_texel_touch_host_detach(
     [host->overlay setGameplayOverlayVisible:NO animated:NO];
     [host->overlay removeFromSuperview];
   }
+  if (host->menu_host) {
+    xe_texel_menu_host_detach(host->menu_host);
+    host->menu_host = nullptr;
+  }
   if (host->layout_host) {
     xe_texel_touch_layout_host_destroy(host->layout_host);
     host->layout_host = nullptr;
@@ -198,4 +210,23 @@ extern "C" void xe_texel_touch_host_detach(
     context->set_touch_runtime_model(nullptr);
   }
   delete host;
+}
+
+extern "C" bool xe_texel_touch_host_show_xbox_menu(void* opaque_host) {
+  auto* host = static_cast<TexelTouchHost*>(opaque_host);
+  if (!host || !host->menu_host) return false;
+  xe_texel_menu_host_show(host->menu_host);
+  return true;
+}
+
+extern "C" bool xe_texel_touch_host_hide_xbox_menu(void* opaque_host) {
+  auto* host = static_cast<TexelTouchHost*>(opaque_host);
+  if (!host || !host->menu_host) return false;
+  xe_texel_menu_host_hide(host->menu_host);
+  return true;
+}
+
+extern "C" void xe_texel_touch_host_set_game_title(void* opaque_host, const char* title) {
+  auto* host = static_cast<TexelTouchHost*>(opaque_host);
+  if (host && host->menu_host) xe_texel_menu_host_set_title(host->menu_host, title);
 }

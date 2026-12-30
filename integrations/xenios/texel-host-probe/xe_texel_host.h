@@ -55,6 +55,11 @@ xe_texel_result xe_texel_session_launch_path(
 xe_texel_result xe_texel_session_launch_path_for_platform(
     xe_texel_session* session, const char* game_path, uint8_t platform);
 
+// Native XeniOS in-game menu and Texel host pause controls. Call menu methods on UIKit's main thread.
+xe_texel_result xe_texel_session_show_xbox_menu(xe_texel_session* session);
+xe_texel_result xe_texel_session_hide_xbox_menu(xe_texel_session* session);
+xe_texel_result xe_texel_session_set_user_paused(xe_texel_session* session, uint8_t paused);
+
 // Call on the UIKit main thread before the host view is removed or released.
 xe_texel_result xe_texel_session_detach_ios_view(xe_texel_session* session);
 

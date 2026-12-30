@@ -123,6 +123,8 @@ jobs:
           python3 integrations/xenios/texel-adapter/instrument_xenios_video.py
           python3 integrations/xenios/texel-adapter/instrument_xenios_xbox_launch.py
           python3 integrations/xenios/texel-adapter/apply_xenios_platform_hint.py
+          python3 integrations/xenios/texel-adapter/apply_xenios_gamecontroller_bridge.py
+          python3 integrations/xenios/texel-adapter/apply_xenios_menu_host.py
 
       - name: Guard iOS 27-only scene accessory APIs for older SDKs
         shell: bash
