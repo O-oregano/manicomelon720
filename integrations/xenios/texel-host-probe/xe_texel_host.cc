@@ -1,13 +1,19 @@
 #include "xe_texel_host.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <filesystem>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <new>
+#include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -18,6 +24,7 @@
 #include "xenia/hid/input_driver.h"
 #include "xenia/hid/touch/touch_hid_ios.h"
 #include "xenia/kernel/kernel_state.h"
+#include "xenia/kernel/xthread.h"
 #include "xenia/kernel/xam/profile_manager.h"
 #include "xenia/kernel/xam/xam_state.h"
 #include "xenia/ui/ios/launcher/zar_converter.h"
@@ -43,13 +50,237 @@ extern "C" bool xe_texel_touch_host_prompt_text(
     bool* cancelled_out);
 
 struct xe_texel_session {
-  // UIKit's touch model and overlay outlive the input driver and emulator.
   xe::ui::IOSWindowedAppContext ios_context;
   void* touch_host = nullptr;
   std::unique_ptr<xe::ui::Window> display_window;
   std::unique_ptr<xe::Emulator> emulator;
+  std::mutex relaunch_mutex;
+  std::condition_variable relaunch_condition;
+  std::optional<xe_texel_relaunch_request> queued_relaunch;
+  std::thread relaunch_worker;
+  std::atomic<bool> relaunch_worker_running{false};
+  std::atomic<bool> relaunch_worker_stop{false};
+  std::atomic<bool> relaunch_pending{false};
+  std::atomic<bool> relaunch_handoff_accepted{false};
+  std::atomic<uint32_t> relaunch_handoff_thread_id{0};
+  std::atomic<bool> detach_requested{false};
   bool initialized = false;
 };
+
+struct xe_texel_relaunch_request {
+  std::string host_path;
+  std::string launch_module;
+  uint32_t launch_flags = 0;
+  std::string launch_data_hex;
+  std::string xbox_disc;
+  std::string package_path;
+};
+
+static bool xe_texel_decode_launch_data(const std::string& hex,
+                                        std::vector<uint8_t>* bytes) {
+  if (!bytes || (hex.size() & 1)) return false;
+  auto digit = [](char c) -> int {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+  };
+  bytes->clear();
+  bytes->reserve(hex.size() / 2);
+  for (size_t i = 0; i < hex.size(); i += 2) {
+    const int high = digit(hex[i]), low = digit(hex[i + 1]);
+    if (high < 0 || low < 0) { bytes->clear(); return false; }
+    bytes->push_back(static_cast<uint8_t>((high << 4) | low));
+  }
+  return true;
+}
+
+static void xe_texel_relaunch_worker_main(xe_texel_session* session) {
+  while (session && session->emulator) {
+    xe_texel_relaunch_request request;
+    {
+      std::unique_lock<std::mutex> lock(session->relaunch_mutex);
+      session->relaunch_condition.wait(lock, [session]() {
+        return session->relaunch_worker_stop.load(std::memory_order_acquire) ||
+               session->queued_relaunch.has_value();
+      });
+      if (session->relaunch_worker_stop.load(std::memory_order_acquire)) {
+        session->queued_relaunch.reset();
+        session->relaunch_pending.store(false, std::memory_order_release);
+        break;
+      }
+      request = std::move(*session->queued_relaunch);
+      session->queued_relaunch.reset();
+    }
+
+    // Do not tear down the emulator from inside XamLoaderLaunchTitle. Wait
+    // until ExitToDashboard has returned and HandOffToHostUI has suspended
+    // the requesting guest thread.
+    while (!session->relaunch_worker_stop.load(std::memory_order_acquire) &&
+           !session->relaunch_handoff_accepted.load(std::memory_order_acquire)) {
+      std::unique_lock<std::mutex> lock(session->relaunch_mutex);
+      session->relaunch_condition.wait_for(lock, std::chrono::milliseconds(5));
+    }
+    if (session->relaunch_worker_stop.load(std::memory_order_acquire)) break;
+
+    const uint32_t handoff_thread_id =
+        session->relaunch_handoff_thread_id.load(std::memory_order_acquire);
+    bool guest_thread_parked = false;
+    while (!session->relaunch_worker_stop.load(std::memory_order_acquire)) {
+      auto* kernel = session->emulator->kernel_state();
+      if (!kernel) break;
+      auto guest_thread = kernel->GetThreadByID(handoff_thread_id);
+      // A missing thread means it already exited; otherwise wait for the
+      // Suspend performed by HandOffToHostUI before RelaunchTitle terminates it.
+      if (!guest_thread || guest_thread->suspend_count() != 0) {
+        guest_thread_parked = true;
+        break;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    session->relaunch_handoff_accepted.store(false, std::memory_order_release);
+    session->relaunch_handoff_thread_id.store(0, std::memory_order_release);
+    if (!guest_thread_parked) break;
+
+    std::vector<uint8_t> launch_data;
+    if (!xe_texel_decode_launch_data(request.launch_data_hex, &launch_data)) {
+      TexelIOSWindowDiagnosticCString("xenios_title_relaunch_invalid_launch_data",
+          "XamLoaderLaunchTitle supplied malformed hexadecimal launch data");
+      session->relaunch_pending.store(false, std::memory_order_release);
+      continue;
+    }
+    try {
+      TexelIOSWindowDiagnosticCString("xenios_title_relaunch_worker_begin",
+          "Guest handoff is parked; running RelaunchTitle on a dedicated host thread");
+      session->emulator->RelaunchTitle(request.host_path, request.launch_module,
+          request.launch_flags, std::move(launch_data), true, request.package_path);
+      session->relaunch_pending.store(false, std::memory_order_release);
+      TexelIOSWindowDiagnosticCString("xenios_title_relaunch_worker_complete",
+          "RelaunchTitle returned with the Xbox game mount preserved");
+    } catch (...) {
+      session->relaunch_pending.store(false, std::memory_order_release);
+      TexelIOSWindowDiagnosticCString("xenios_title_relaunch_worker_exception",
+          "Exception while executing Emulator::RelaunchTitle");
+    }
+  }
+  if (session) session->relaunch_worker_running.store(false, std::memory_order_release);
+}
+
+static bool xe_texel_install_relaunch_callbacks(xe_texel_session* session) {
+  if (!session || !session->emulator || !session->display_window) return false;
+  session->emulator->set_on_launch_new_title(
+      [session](const std::string& host_path, const std::string& launch_module,
+                uint32_t launch_flags, const std::string& launch_data_hex,
+                const std::string& xbox_disc, const std::string& package_path) {
+        if (session->detach_requested.load(std::memory_order_acquire) ||
+            session->relaunch_worker_stop.load(std::memory_order_acquire)) return;
+        {
+          std::lock_guard<std::mutex> lock(session->relaunch_mutex);
+          if (session->relaunch_worker_stop.load(std::memory_order_acquire)) return;
+          session->queued_relaunch = xe_texel_relaunch_request{
+              host_path, launch_module, launch_flags, launch_data_hex, xbox_disc, package_path};
+          session->relaunch_pending.store(true, std::memory_order_release);
+        }
+        TexelIOSWindowDiagnosticCString("xenios_title_relaunch_queued",
+            xbox_disc.empty() ? "Queued XeFu relaunch; preserving current Xbox game mount"
+                              : "Queued XeFu relaunch with an existing Xbox game mount");
+        session->relaunch_condition.notify_one();
+      });
+  session->emulator->set_on_exit_to_dashboard([session]() {
+    if (!session->relaunch_pending.load(std::memory_order_acquire) ||
+        session->detach_requested.load(std::memory_order_acquire)) {
+      TexelIOSWindowDiagnosticCString("xenios_title_relaunch_handoff_not_pending",
+          "No host relaunch is pending; use normal title termination");
+      return false;
+    }
+    auto* current_thread = xe::kernel::XThread::GetCurrentThread();
+    if (!current_thread) {
+      TexelIOSWindowDiagnosticCString("xenios_title_relaunch_handoff_no_guest_thread",
+          "Dashboard callback had no current XThread to park");
+      return false;
+    }
+    session->relaunch_handoff_thread_id.store(current_thread->thread_id(),
+                                               std::memory_order_release);
+    session->relaunch_handoff_accepted.store(true, std::memory_order_release);
+    session->relaunch_condition.notify_one();
+    TexelIOSWindowDiagnosticCString("xenios_title_relaunch_handoff_accepted",
+        "Host worker will wait until HandOffToHostUI suspends the guest thread");
+    return true;
+  });
+  session->emulator->on_before_shutdown.AddListener([session]() {
+    const bool detached = session->ios_context.CallInUIThreadSynchronous([session]() {
+      if (session->display_window) session->display_window->SetPresenter(nullptr);
+    });
+    TexelIOSWindowDiagnosticCString(
+        detached ? "xenios_relaunch_presenter_detached"
+                 : "xenios_relaunch_presenter_detach_failed",
+        detached ? "Detached old presenter on UIKit thread before teardown"
+                 : "Could not synchronously detach old presenter");
+  });
+  session->emulator->on_launch.AddListener([session](uint32_t, const std::string_view) {
+    if (session->detach_requested.load(std::memory_order_acquire)) return;
+    auto* graphics = session->emulator->graphics_system();
+    auto* presenter = graphics ? graphics->presenter() : nullptr;
+    if (!presenter) {
+      TexelIOSWindowDiagnosticCString("xenios_relaunch_presenter_missing",
+          "New title launched without a graphics presenter");
+      return;
+    }
+    const bool attached = session->ios_context.CallInUIThreadSynchronous([session, presenter]() {
+      if (!session->detach_requested.load(std::memory_order_acquire) &&
+          session->display_window) session->display_window->SetPresenter(presenter);
+    });
+    if (attached) {
+      session->relaunch_pending.store(false, std::memory_order_release);
+      TexelIOSWindowDiagnosticCString("xenios_relaunch_presenter_attached",
+          "Attached new Metal presenter to Texel display window");
+    } else {
+      TexelIOSWindowDiagnosticCString("xenios_relaunch_presenter_attach_failed",
+          "Could not attach new presenter on UIKit thread");
+    }
+  });
+  session->emulator->on_relaunch_failed.AddListener([session]() {
+    session->relaunch_pending.store(false, std::memory_order_release);
+    TexelIOSWindowDiagnosticCString("xenios_title_relaunch_failed",
+        "XeniOS reported that the in-process title relaunch failed");
+  });
+  try {
+    session->relaunch_worker_running.store(true, std::memory_order_release);
+    session->relaunch_worker = std::thread(xe_texel_relaunch_worker_main, session);
+  } catch (...) {
+    session->relaunch_worker_running.store(false, std::memory_order_release);
+    session->emulator->set_on_launch_new_title({});
+    session->emulator->set_on_exit_to_dashboard({});
+    TexelIOSWindowDiagnosticCString("xenios_title_relaunch_worker_start_failed",
+        "Could not create dedicated title relaunch worker");
+    return false;
+  }
+  TexelIOSWindowDiagnosticCString("xenios_title_relaunch_callbacks_ready",
+      "Installed Xam title relaunch and dashboard handoff callbacks");
+  return true;
+}
+
+static void xe_texel_stop_relaunch_worker(xe_texel_session* session) {
+  if (!session) return;
+  session->detach_requested.store(true, std::memory_order_release);
+  session->relaunch_worker_stop.store(true, std::memory_order_release);
+  {
+    std::lock_guard<std::mutex> lock(session->relaunch_mutex);
+    session->queued_relaunch.reset();
+    session->relaunch_pending.store(false, std::memory_order_release);
+  }
+  session->relaunch_condition.notify_all();
+  while (session->relaunch_worker_running.load(std::memory_order_acquire)) {
+    if (session->ios_context.IsInUIThread())
+      session->ios_context.ExecutePendingFunctionsFromUIThread();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  if (session->relaunch_worker.joinable()) session->relaunch_worker.join();
+  if (session->emulator) {
+    session->emulator->set_on_launch_new_title({});
+    session->emulator->set_on_exit_to_dashboard({});
+  }
+}
 
 static xe::kernel::xam::ProfileManager* xe_texel_get_profile_manager(
     xe_texel_session* session) {
@@ -411,6 +642,13 @@ extern "C" xe_texel_result xe_texel_session_initialize(
     TexelIOSWindowDiagnosticCString("xenios_presenter_attach_complete",
                                      "Presenter attached to iOS window");
 
+    if (!xe_texel_install_relaunch_callbacks(session)) {
+      TexelIOSWindowDiagnosticCString(
+          "xenios_title_relaunch_callbacks_install_failed",
+          "Could not install callbacks required for Xbox Original XeFu handoff");
+      session->emulator->Shutdown();
+      return XE_TEXEL_SUBSYSTEM_INIT_FAILED;
+    }
     session->initialized = true;
     TexelIOSWindowDiagnosticCString("xenios_initialize_complete",
                                      "XeniOS initialization returned success");
@@ -469,6 +707,12 @@ extern "C" xe_texel_result xe_texel_session_detach_ios_view(
     xe_texel_session* session) {
   if (!session) {
     return XE_TEXEL_INVALID_ARGUMENT;
+  }
+  xe_texel_stop_relaunch_worker(session);
+  if (session->display_window) {
+    session->ios_context.CallInUIThreadSynchronous([session]() {
+      if (session->display_window) session->display_window->SetPresenter(nullptr);
+    });
   }
   if (session->emulator && session->initialized) {
     session->emulator->Shutdown();
