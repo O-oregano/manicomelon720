@@ -60,6 +60,8 @@ extern "C" void* xe_texel_touch_host_attach(
             initWithRuntimeModel:host->runtime_model.get()
                  layoutCoordinator:xe_texel_touch_layout_host_coordinator(host->layout_host)];
     if (!overlay) {
+      xe_texel_touch_layout_host_destroy(host->layout_host);
+      host->layout_host = nullptr;
       context->set_touch_runtime_model(nullptr);
       delete host;
       return nullptr;
