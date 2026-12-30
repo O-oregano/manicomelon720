@@ -61,6 +61,7 @@
 }
 
 - (void)dealloc {
+  overlay_.doneEditingHandler = nil;
   [coordinator_ release];
   [editor_button_ removeFromSuperview];
   [super dealloc];
