@@ -15,8 +15,13 @@ struct TexelTouchHost {
   std::unique_ptr<xe::hid::touch::IOSTouchRuntimeModel> runtime_model;
   XeniaTouchControlsOverlayView* overlay = nil;
   UIViewController* view_controller = nil;  // Owned by Texel.
+  void* layout_host = nullptr;
 };
 }  // namespace
+
+extern "C" void* xe_texel_touch_layout_host_create(
+    xe::hid::touch::IOSTouchRuntimeModel*, XeniaTouchControlsOverlayView*, UIViewController*);
+extern "C" void xe_texel_touch_layout_host_destroy(void*);
 
 extern "C" bool xe_texel_touch_host_prompt_text(
     void* opaque_host, const char* title, const char* description,
@@ -58,6 +63,16 @@ extern "C" void* xe_texel_touch_host_attach(
     [controller.view addSubview:overlay];
     [overlay setGameplayOverlayVisible:YES animated:NO];
     host->overlay = overlay;
+    host->layout_host = xe_texel_touch_layout_host_create(
+        host->runtime_model.get(), overlay, controller);
+    if (!host->layout_host) {
+      [overlay removeFromSuperview];
+      [overlay release];
+      host->overlay = nil;
+      context->set_touch_runtime_model(nullptr);
+      delete host;
+      return nullptr;
+    }
     context->set_keyboard_prompt_callback([host](
         const std::string& title, const std::string& description,
         const std::string& default_text, size_t max_length,
@@ -163,6 +178,10 @@ extern "C" void xe_texel_touch_host_detach(
   if ([NSThread isMainThread]) {
     [host->overlay setGameplayOverlayVisible:NO animated:NO];
     [host->overlay removeFromSuperview];
+  }
+  if (host->layout_host) {
+    xe_texel_touch_layout_host_destroy(host->layout_host);
+    host->layout_host = nullptr;
   }
   [host->overlay release];
   host->overlay = nil;
