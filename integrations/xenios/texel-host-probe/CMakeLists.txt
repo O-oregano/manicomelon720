@@ -4,8 +4,21 @@ add_library(xenia-texel-host SHARED
   xe_texel_touch_layout_host.mm
   xe_texel_menu_host.mm
   xe_texel_xefu_host.mm
-  # Title metadata used by the native iOS UI support layer.
+  # Native iOS launcher support objects referenced by the static UI archive.
+  # Keep these implementations linked even though Texel owns the app shell.
   "${PROJECT_SOURCE_DIR}/src/xenia/app/game_title_db.cc"
+  "${PROJECT_SOURCE_DIR}/src/xenia/app/game_title.cc"
+  "${PROJECT_SOURCE_DIR}/src/xenia/app/game_identity.cc"
+  "${PROJECT_SOURCE_DIR}/src/xenia/app/title_update_check.cc"
+  "${PROJECT_SOURCE_DIR}/src/xenia/app/copy_patch_check.cc"
+  "${PROJECT_SOURCE_DIR}/src/xenia/app/copy_patch_store.cc"
+  "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/gpu_lab/gpu_lab_ios.mm"
+  "${PROJECT_SOURCE_DIR}/src/xenia/gpu/metal/metal_trace_dump.cc"
+  "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/gpu_lab/metal_pass_formats.cc"
+  "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/gpu_lab/metal_pass_metrics.cc"
+  "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/gpu_lab/metal_trace_viewer.cc"
+  "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/gpu_lab/trace_viewer_ios.mm"
+  ios_host_link_stubs.cc
   # XeniOS' iOS guest-prompt context and UIKit document picker are host
   # services needed by kernel/core even when the desktop launcher is omitted.
   "${PROJECT_SOURCE_DIR}/src/xenia/ui/ios/app/windowed_app_context_ios.mm"
