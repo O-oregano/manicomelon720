@@ -19,6 +19,7 @@ on:
       - audit/xenios-2.4.9-upgrade-candidate
       - feature/texel-xbox-original-xefu-ui
       - feature/texel-xenios-native-menu-host
+      - audit/xenios-link-preflight
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
@@ -37,7 +38,7 @@ permissions:
 jobs:
   build-texel-with-xenios-adapter:
     # Compile on manual dispatch, or on pushes to this isolated feature branch after audits.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feature/texel-xbox-original-xefu-ui' || github.ref == 'refs/heads/feature/texel-xenios-native-menu-host')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/texel-xbox-original-xefu-ui' || github.ref == 'refs/heads/feature/texel-xenios-native-menu-host' || github.ref == 'refs/heads/audit/xenios-link-preflight'))
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
@@ -437,6 +438,8 @@ jobs:
           echo "XENIA_SHADER_CC=$XENIA_SHADER_CC" >> "$GITHUB_ENV"
           cd "$GITHUB_WORKSPACE"
           cp -R integrations/xenios/texel-host-probe xenios/texel-host-probe
+          python3 integrations/xenios/texel-host-probe/audit_xenios_link_inputs.py
+          echo "GATE_A_XENIOS_LINK_INPUT_AUDIT=PASS"
           printf '\nadd_subdirectory("${PROJECT_SOURCE_DIR}/texel-host-probe")\n' >> xenios/CMakeLists.txt
           cmake -S xenios -B xenios/build-ios -G "Ninja Multi-Config" \
             -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
