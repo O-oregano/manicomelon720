@@ -49,6 +49,15 @@ extern "C" bool xe_texel_touch_host_prompt_text(
     const char* default_text, size_t max_length, std::string* text_out,
     bool* cancelled_out);
 
+struct xe_texel_relaunch_request {
+  std::string host_path;
+  std::string launch_module;
+  uint32_t launch_flags = 0;
+  std::string launch_data_hex;
+  std::string xbox_disc;
+  std::string package_path;
+};
+
 struct xe_texel_session {
   xe::ui::IOSWindowedAppContext ios_context;
   void* touch_host = nullptr;
@@ -65,15 +74,6 @@ struct xe_texel_session {
   std::atomic<uint32_t> relaunch_handoff_thread_id{0};
   std::atomic<bool> detach_requested{false};
   bool initialized = false;
-};
-
-struct xe_texel_relaunch_request {
-  std::string host_path;
-  std::string launch_module;
-  uint32_t launch_flags = 0;
-  std::string launch_data_hex;
-  std::string xbox_disc;
-  std::string package_path;
 };
 
 static bool xe_texel_decode_launch_data(const std::string& hex,
@@ -174,6 +174,12 @@ static bool xe_texel_install_relaunch_callbacks(xe_texel_session* session) {
                 const std::string& xbox_disc, const std::string& package_path) {
         if (session->detach_requested.load(std::memory_order_acquire) ||
             session->relaunch_worker_stop.load(std::memory_order_acquire)) return;
+        std::vector<uint8_t> validated_launch_data;
+        if (!xe_texel_decode_launch_data(launch_data_hex, &validated_launch_data)) {
+          TexelIOSWindowDiagnosticCString("xenios_title_relaunch_invalid_launch_data",
+              "Rejected malformed hexadecimal launch data before parking the guest thread");
+          return;
+        }
         {
           std::lock_guard<std::mutex> lock(session->relaunch_mutex);
           if (session->relaunch_worker_stop.load(std::memory_order_acquire)) return;
