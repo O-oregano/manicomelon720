@@ -154,11 +154,19 @@ static void xe_texel_relaunch_worker_main(xe_texel_session* session) {
           "Guest handoff is parked; running RelaunchTitle on a dedicated host thread");
       session->emulator->RelaunchTitle(request.host_path, request.launch_module,
           request.launch_flags, std::move(launch_data), true, request.package_path);
-      session->relaunch_pending.store(false, std::memory_order_release);
+      {
+        std::lock_guard<std::mutex> lock(session->relaunch_mutex);
+        if (!session->queued_relaunch.has_value())
+          session->relaunch_pending.store(false, std::memory_order_release);
+      }
       TexelIOSWindowDiagnosticCString("xenios_title_relaunch_worker_complete",
           "RelaunchTitle returned with the Xbox game mount preserved");
     } catch (...) {
-      session->relaunch_pending.store(false, std::memory_order_release);
+      {
+        std::lock_guard<std::mutex> lock(session->relaunch_mutex);
+        if (!session->queued_relaunch.has_value())
+          session->relaunch_pending.store(false, std::memory_order_release);
+      }
       TexelIOSWindowDiagnosticCString("xenios_title_relaunch_worker_exception",
           "Exception while executing Emulator::RelaunchTitle");
     }
@@ -205,7 +213,13 @@ static bool xe_texel_install_relaunch_callbacks(xe_texel_session* session) {
           "Dashboard callback had no current XThread to park");
       return false;
     }
-    session->relaunch_handoff_thread_id.store(current_thread->thread_id(),
+    const uint32_t guest_thread_id = current_thread->thread_id();
+    if (!guest_thread_id) {
+      TexelIOSWindowDiagnosticCString("xenios_title_relaunch_handoff_invalid_thread_id",
+          "Current XThread returned an invalid zero thread ID");
+      return false;
+    }
+    session->relaunch_handoff_thread_id.store(guest_thread_id,
                                                std::memory_order_release);
     session->relaunch_handoff_accepted.store(true, std::memory_order_release);
     session->relaunch_condition.notify_one();
@@ -237,7 +251,6 @@ static bool xe_texel_install_relaunch_callbacks(xe_texel_session* session) {
           session->display_window) session->display_window->SetPresenter(presenter);
     });
     if (attached) {
-      session->relaunch_pending.store(false, std::memory_order_release);
       TexelIOSWindowDiagnosticCString("xenios_relaunch_presenter_attached",
           "Attached new Metal presenter to Texel display window");
     } else {
@@ -246,7 +259,11 @@ static bool xe_texel_install_relaunch_callbacks(xe_texel_session* session) {
     }
   });
   session->emulator->on_relaunch_failed.AddListener([session]() {
-    session->relaunch_pending.store(false, std::memory_order_release);
+    {
+      std::lock_guard<std::mutex> lock(session->relaunch_mutex);
+      if (!session->queued_relaunch.has_value())
+        session->relaunch_pending.store(false, std::memory_order_release);
+    }
     TexelIOSWindowDiagnosticCString("xenios_title_relaunch_failed",
         "XeniOS reported that the in-process title relaunch failed");
   });
