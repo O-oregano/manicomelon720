@@ -21,7 +21,7 @@ if not upstream_cmake.is_file():
     errors.append("Missing upstream xenia-ui-ios CMakeLists.txt.")
 else:
     cmake_text = upstream_cmake.read_text()
-    if len(re.findall(r"(?m)^\\s*shared/ios_status_toast\\.mm\\s*$", cmake_text)) != 1:
+    if len(re.findall(r"(?m)^\s*shared/ios_status_toast\.mm\s*$", cmake_text)) != 1:
         errors.append("Expected exactly one ios_status_toast.mm source in xenia-ui-ios.")
 
 if not toast_source.is_file():
@@ -29,7 +29,7 @@ if not toast_source.is_file():
 else:
     toast_text = toast_source.read_text()
     definitions = re.findall(
-        r"(?m)^void\\s+xe_ios_show_host_warning\\s*\\(\\s*const\\s+std::string\\s*&",
+        r"(?m)^void\s+xe_ios_show_host_warning\s*\(\s*const\s+std::string\s*&",
         toast_text,
     )
     if len(definitions) != 1:
@@ -38,7 +38,7 @@ else:
         )
 
 # Check explicit source entries in the probe target for accidental duplicates.
-match = re.search(r"add_library\\(xenia-texel-host SHARED(.*?)\\n\\)", host_cmake, re.S)
+match = re.search(r"add_library\(xenia-texel-host SHARED(.*?)\n\)", host_cmake, re.S)
 if not match:
     errors.append("Could not parse xenia-texel-host source list.")
 else:
