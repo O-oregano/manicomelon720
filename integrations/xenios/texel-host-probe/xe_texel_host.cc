@@ -21,6 +21,8 @@
 #include "xenia/base/cvar.h"
 #include "xenia/emulator.h"
 #include "xenia/gpu/metal/metal_graphics_system.h"
+#include "xenia/gpu/metal/metal_command_processor.h"
+#include "xenia/kernel/guest_scheduler.h"
 #include "xenia/hid/input_driver.h"
 #include "xenia/hid/touch/touch_hid_ios.h"
 #include "xenia/kernel/kernel_state.h"
@@ -74,6 +76,12 @@ struct xe_texel_session {
   std::atomic<uint32_t> relaunch_handoff_thread_id{0};
   std::atomic<bool> detach_requested{false};
   bool initialized = false;
+  dispatch_queue_t pause_queue = nullptr;
+  std::atomic<uint32_t> pause_desired{0};
+  std::mutex pause_state_mutex;
+  bool pause_applied = false;
+  bool pause_game_running = false;
+  std::shared_ptr<struct xe_texel_gpu_pause_hold> gpu_pause_hold;
 };
 
 static bool xe_texel_decode_launch_data(const std::string& hex,
@@ -172,6 +180,99 @@ static void xe_texel_relaunch_worker_main(xe_texel_session* session) {
     }
   }
   if (session) session->relaunch_worker_running.store(false, std::memory_order_release);
+}
+
+struct xe_texel_gpu_pause_hold {
+  std::mutex mutex;
+  std::condition_variable cv;
+  bool reached = false;
+  bool release = false;
+  void Release() { std::lock_guard<std::mutex> lock(mutex); release = true; cv.notify_all(); }
+};
+
+static void xe_texel_reconcile_pause(xe_texel_session* session) {
+  if (!session || !session->emulator) return;
+  for (;;) {
+    const bool want = session->pause_game_running &&
+        session->pause_desired.load(std::memory_order_acquire) != 0;
+    if (want == session->pause_applied) return;
+    xe::Emulator* emulator = session->emulator.get();
+    if (want) {
+      auto* graphics = emulator->graphics_system();
+      auto* processor = graphics ? graphics->command_processor() : nullptr;
+      if (processor) {
+        auto hold = std::make_shared<xe_texel_gpu_pause_hold>();
+        session->gpu_pause_hold = hold;
+        const bool metal = dynamic_cast<xe::gpu::metal::MetalCommandProcessor*>(processor) != nullptr;
+        processor->CallInThread([hold, processor, metal]() {
+          if (metal) static_cast<xe::gpu::metal::MetalCommandProcessor*>(processor)
+                         ->AwaitAllQueueOperationsCompletion();
+          std::unique_lock<std::mutex> lock(hold->mutex);
+          hold->reached = true; hold->cv.notify_all();
+          hold->cv.wait(lock, [&hold]() { return hold->release; });
+        });
+        std::unique_lock<std::mutex> lock(hold->mutex);
+        if (!hold->cv.wait_for(lock, std::chrono::milliseconds(3000),
+                               [&hold]() { return hold->reached; })) {
+          TexelIOSWindowDiagnosticCString("xenios_pause_gpu_timeout",
+              "GPU worker did not reach the pause point within 3000 ms");
+        }
+      }
+      if (auto* audio = emulator->audio_system()) audio->Pause();
+      if (emulator->kernel_state()) {
+        if (auto* scheduler = emulator->kernel_state()->guest_scheduler()) {
+          uint32_t pending = 0;
+          if (!scheduler->PauseDispatch(std::chrono::milliseconds(1500), &pending))
+            TexelIOSWindowDiagnosticCString("xenios_pause_scheduler_timeout",
+                "Guest dispatch threads did not fully settle within 1500 ms");
+        }
+      }
+      session->pause_applied = true;
+      TexelIOSWindowDiagnosticCString("xenios_emulation_paused",
+          "GPU, audio and guest dispatch were paused through the XeniOS session bridge");
+    } else {
+      if (auto* audio = emulator->audio_system()) audio->Resume();
+      if (emulator->kernel_state()) {
+        if (auto* scheduler = emulator->kernel_state()->guest_scheduler())
+          scheduler->ResumeDispatch();
+      }
+      if (session->gpu_pause_hold) {
+        session->gpu_pause_hold->Release();
+        session->gpu_pause_hold.reset();
+      }
+      session->pause_applied = false;
+      TexelIOSWindowDiagnosticCString("xenios_emulation_resumed",
+          "GPU, audio and guest dispatch resumed through the XeniOS session bridge");
+    }
+  }
+}
+
+static void xe_texel_install_pause_bridge(xe_texel_session* session) {
+  if (!session) return;
+  if (!session->pause_queue)
+    session->pause_queue = dispatch_queue_create("texel.xenios.emulation-pause",
+                                                  DISPATCH_QUEUE_SERIAL);
+  session->ios_context.set_emulation_pause_callback(
+      [session](xe::ui::IOSWindowedAppContext::EmulationPauseReason reason, bool paused) {
+        const uint32_t bit = static_cast<uint32_t>(reason);
+        if (paused) session->pause_desired.fetch_or(bit, std::memory_order_acq_rel);
+        else session->pause_desired.fetch_and(~bit, std::memory_order_acq_rel);
+        if (session->pause_queue) dispatch_async(session->pause_queue, ^{
+          xe_texel_reconcile_pause(session);
+        });
+      });
+}
+
+static void xe_texel_end_pause_bridge(xe_texel_session* session) {
+  if (!session) return;
+  session->ios_context.set_emulation_pause_callback({});
+  session->pause_desired.store(0, std::memory_order_release);
+  session->pause_game_running = false;
+  if (session->pause_queue) {
+    dispatch_sync(session->pause_queue, ^{ xe_texel_reconcile_pause(session); });
+    dispatch_release(session->pause_queue);
+    session->pause_queue = nullptr;
+  }
 }
 
 static bool xe_texel_install_relaunch_callbacks(xe_texel_session* session) {
@@ -673,6 +774,7 @@ extern "C" xe_texel_result xe_texel_session_initialize(
       return XE_TEXEL_SUBSYSTEM_INIT_FAILED;
     }
     session->initialized = true;
+    xe_texel_install_pause_bridge(session);
     TexelIOSWindowDiagnosticCString("xenios_initialize_complete",
                                      "XeniOS initialization returned success");
     return XE_TEXEL_OK;
@@ -705,6 +807,7 @@ extern "C" xe_texel_result xe_texel_session_launch_path_for_platform(
     return XE_TEXEL_INVALID_STATE;
   }
   try {
+    session->pause_game_running = true;
     const auto hint = static_cast<xe::Emulator::LaunchPlatformHint>(platform);
     const char* platform_name =
         platform == XE_TEXEL_PLATFORM_XBOX_ORIGINAL ? "xbox_original" :
@@ -718,6 +821,7 @@ extern "C" xe_texel_result xe_texel_session_launch_path_for_platform(
         XSUCCEEDED(status) ? "xenios_launch_path_accepted"
                            : "xenios_launch_path_failed",
         ("LaunchPath status=" + std::to_string(static_cast<int>(status))).c_str());
+    if (XFAILED(status)) session->pause_game_running = false;
     return XSUCCEEDED(status) ? XE_TEXEL_OK : XE_TEXEL_LAUNCH_FAILED;
   } catch (...) {
     TexelIOSWindowDiagnosticCString("xenios_launch_path_exception",
@@ -732,6 +836,7 @@ extern "C" xe_texel_result xe_texel_session_detach_ios_view(
     return XE_TEXEL_INVALID_ARGUMENT;
   }
   xe_texel_stop_relaunch_worker(session);
+  xe_texel_end_pause_bridge(session);
   if (session->display_window) {
     session->ios_context.CallInUIThreadSynchronous([session]() {
       if (session->display_window) session->display_window->SetPresenter(nullptr);
