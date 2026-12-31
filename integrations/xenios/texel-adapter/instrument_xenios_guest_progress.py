@@ -44,7 +44,7 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 processor = Path("xenios/src/xenia/cpu/processor.cc")
 source = processor.read_text()
 if "#include <atomic>" not in source:
-    source = source.replace("#include <algorithm>\\n", "#include <algorithm>\\n#include <atomic>\\n", 1)
+    source = source.replace("#include <algorithm>\n", "#include <algorithm>\n#include <atomic>\n", 1)
     processor.write_text(source)
 ensure_diagnostic(processor, '#include "xenia/cpu/processor.h"\n')
 replace_once(
