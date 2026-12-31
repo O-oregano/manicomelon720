@@ -49,7 +49,8 @@ extern "C" void xe_texel_touch_host_detach(
     void* touch_host, xe::ui::IOSWindowedAppContext* context);
 extern "C" bool xe_texel_touch_host_show_xbox_menu(void* touch_host);
 extern "C" bool xe_texel_touch_host_hide_xbox_menu(void* touch_host);
-extern "C" void xe_texel_touch_host_set_game_title(void* touch_host, const char* title);
+extern "C" void xe_texel_touch_host_set_game_title(void* touch_host, const char* title, uint32_t title_id);
+extern "C" void xe_texel_touch_host_notify_exit_to_library();
 extern "C" bool xe_texel_touch_host_prompt_text(
     void* touch_host, const char* title, const char* description,
     const char* default_text, size_t max_length, std::string* text_out,
@@ -956,8 +957,7 @@ extern "C" xe_texel_result xe_texel_session_initialize(
     session->ios_context.set_game_exited_callback([session]() {
       if (session->detach_requested.load(std::memory_order_acquire)) return;
       dispatch_async(dispatch_get_main_queue(), ^{
-        [[NSNotificationCenter defaultCenter]
-            postNotificationName:@"TexelXeniOSExitToLibrary" object:nil];
+        xe_texel_touch_host_notify_exit_to_library();
       });
     });
     session->ios_context.set_live_settings_apply_callback(
