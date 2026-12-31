@@ -3,9 +3,6 @@
 #include <dispatch/dispatch.h>
 
 #import "xenia/ui/ios/app/ios_in_game_menu_overlay.h"
-#import "xenia/ui/ios/settings/ios_quick_settings_view_controller.h"
-#import "xenia/ui/ios/settings/ios_settings_hub_view_controller.h"
-#import "xenia/ui/ios/settings/ios_log_view_controller.h"
 #import "xenia/ui/ios/shared/ios_alert_actions.h"
 #import "xenia/ui/ios/touch/touch_controls_overlay_ios.h"
 
@@ -60,6 +57,9 @@
   // honestly service yet.
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionAchievements];
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionDisplay];
+  [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionSettings];
+  [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionLiveLog];
+  [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionGraphics];
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionFriends];
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionMicrophone];
 }
@@ -122,64 +122,11 @@
       xe::ui::IOSWindowedAppContext::EmulationPauseReason::kUser, user_paused_);
 }
 
-- (void)presentNativePage:(UIViewController*)controller
-                    title:(NSString*)title
-             preferredSize:(CGSize)preferredSize {
-  if (!controller || self.presentedViewController) return;
-  UINavigationController* navigation =
-      [[UINavigationController alloc] initWithRootViewController:controller];
-  navigation.modalPresentationStyle = UIModalPresentationFormSheet;
-  navigation.preferredContentSize = preferredSize;
-  navigation.navigationBarHidden = NO;
-  controller.title = title;
-  [self presentViewController:navigation animated:YES completion:nil];
-  [navigation release];
-}
-
-- (void)inGameAchievementsTapped {
-  // Achievements require the signed-in profile and active title ID owned by
-  // XeniaViewController. Keep this action disabled until that service is bridged.
-}
-
-- (void)inGameSettingsTapped {
-  [self hideXboxMenu];
-  XeniaSettingsHubViewController* settings =
-      [[XeniaSettingsHubViewController alloc] initWithAppContext:context_
-                                                       onStatus:^(NSString* message) {
-                                                         (void)message;
-                                                       }];
-  settings.showsCloseButton = YES;
-  [self presentNativePage:settings
-                    title:@"Settings"
-             preferredSize:CGSizeMake(560.0, 640.0)];
-  [settings release];
-}
-
-- (void)presentQuickSettings {
-  [self hideXboxMenu];
-  XeniaIOSQuickSettingsViewController* graphics =
-      [[XeniaIOSQuickSettingsViewController alloc] initWithGameTitleID:0
-                                                             gameTitle:menu_.gameTitle ?: @"Xbox"];
-  graphics.appContext = context_;
-  [self presentNativePage:graphics
-                    title:@"Graphics"
-             preferredSize:CGSizeMake(480.0, 560.0)];
-  [graphics release];
-}
-
-- (void)inGameLiveLogTapped {
-  [self hideXboxMenu];
-  XeniaLogViewController* log = [[XeniaLogViewController alloc] init];
-  [self presentNativePage:log
-                    title:@"Live Log"
-             preferredSize:CGSizeMake(560.0, 620.0)];
-  [log release];
-}
-
+- (void)inGameAchievementsTapped {}
+- (void)inGameSettingsTapped {}
+- (void)presentQuickSettings {}
+- (void)inGameLiveLogTapped {}
 - (void)refreshInGameDisplayMenu {
-  // The native Display page needs XeniaViewController-owned window-position,
-  // screen-fill and per-title picture services. It remains disabled until
-  // those services are bridged rather than presenting nonfunctional rows.
   [menu_ setDisplayRows:@[]];
 }
 - (void)acceptLiveInvite:(XeniaLiveInvite*)invite { (void)invite; }
