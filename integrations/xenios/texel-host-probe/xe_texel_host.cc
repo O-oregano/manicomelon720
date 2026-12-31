@@ -19,6 +19,7 @@
 
 #include "xenia/apu/phase/phase_audio_system.h"
 #include "xenia/base/cvar.h"
+#include "xenia/base/threading.h"
 #include "xenia/emulator.h"
 #include "xenia/gpu/metal/metal_graphics_system.h"
 #include "xenia/gpu/metal/metal_command_processor.h"
@@ -73,6 +74,10 @@ struct xe_texel_session {
   std::optional<xe_texel_relaunch_request> queued_relaunch;
   std::thread relaunch_worker;
   std::atomic<bool> relaunch_worker_running{false};
+  std::thread title_worker;
+  std::atomic<bool> title_worker_running{false};
+  std::atomic<bool> title_stop_requested{false};
+  std::atomic<uint32_t> title_launch_generation{0};
   std::atomic<bool> relaunch_worker_stop{false};
   std::atomic<bool> relaunch_pending{false};
   std::atomic<bool> relaunch_handoff_accepted{false};
@@ -278,6 +283,139 @@ static void xe_texel_end_pause_bridge(xe_texel_session* session) {
   }
 }
 
+static void xe_texel_title_worker_main(xe_texel_session* session) {
+  if (!session || !session->emulator) return;
+  xe::threading::set_name("Texel XeniOS Title");
+  uint32_t observed_generation =
+      session->title_launch_generation.load(std::memory_order_acquire);
+
+  // Follow the current title's main thread. Xbox Original may replace the
+  // initial xbox.xex with a XeFu title in-process; that handoff is not a game
+  // exit, so wait for the relaunch worker and then follow the new main thread.
+  for (;;) {
+    if (!session->emulator || !session->emulator->kernel_state()) break;
+    const uint32_t main_thread_id = session->emulator->main_thread_id();
+    if (!main_thread_id) {
+      if (session->title_stop_requested.load(std::memory_order_acquire)) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      continue;
+    }
+
+    auto* kernel = session->emulator->kernel_state();
+    auto main_thread = kernel ? kernel->GetThreadByID(main_thread_id) : nullptr;
+    if (!main_thread) {
+      if (session->title_stop_requested.load(std::memory_order_acquire)) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      continue;
+    }
+
+    bool main_thread_finished = false;
+    while (!session->title_stop_requested.load(std::memory_order_acquire)) {
+      const auto wait_result = xe::threading::Wait(
+          main_thread->wait_handle(), false, std::chrono::milliseconds(50));
+      if (wait_result == xe::threading::WaitResult::kSuccess ||
+          wait_result == xe::threading::WaitResult::kFailed) {
+        main_thread_finished = true;
+        break;
+      }
+    }
+    main_thread.reset();
+
+    if (session->relaunch_pending.load(std::memory_order_acquire)) {
+      while (session->relaunch_pending.load(std::memory_order_acquire) &&
+             !session->relaunch_worker_stop.load(std::memory_order_acquire)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+      observed_generation =
+          session->title_launch_generation.load(std::memory_order_acquire);
+      if (!session->relaunch_worker_stop.load(std::memory_order_acquire) &&
+          !session->title_stop_requested.load(std::memory_order_acquire)) {
+        continue;
+      }
+    }
+
+    const uint32_t current_generation =
+        session->title_launch_generation.load(std::memory_order_acquire);
+    if (main_thread_finished && current_generation != observed_generation &&
+        !session->title_stop_requested.load(std::memory_order_acquire)) {
+      observed_generation = current_generation;
+      continue;
+    }
+    if (!session->title_stop_requested.load(std::memory_order_acquire) &&
+        main_thread_finished &&
+        main_thread_id != session->emulator->main_thread_id()) {
+      continue;
+    }
+    break;
+  }
+
+  if (session->relaunch_pending.load(std::memory_order_acquire)) {
+    while (session->relaunch_pending.load(std::memory_order_acquire) &&
+           !session->relaunch_worker_stop.load(std::memory_order_acquire)) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+  }
+
+  TexelIOSWindowDiagnosticCString("xenios_title_stop_begin",
+      "Title worker owns the orderly game-stop and reset sequence");
+
+  // A settings sheet or user pause may have held GPU/audio/guest dispatch.
+  // Release every pause reason before ResetTitle joins those workers.
+  session->pause_desired.store(0, std::memory_order_release);
+  if (session->pause_queue) {
+    dispatch_sync(session->pause_queue, ^{
+      xe_texel_reconcile_pause(session);
+    });
+  }
+  if (session->emulator && session->emulator->input_system()) {
+    session->emulator->input_system()->ResetKeystrokes();
+  }
+
+  bool reset_ok = false;
+  try {
+    if (session->emulator && session->emulator->kernel_state()) {
+      // Mirrors XeniOS' EmulatorThread teardown: ResetTitle stops the GPU,
+      // scheduler and guest threads in order, then leaves the emulator ready
+      // for a future launch. It also detaches the presenter via on_before_shutdown.
+      session->emulator->ResetTitle();
+      reset_ok = true;
+    }
+  } catch (...) {
+    TexelIOSWindowDiagnosticCString("xenios_title_reset_exception",
+        "Exception while XeniOS ResetTitle was stopping the game");
+  }
+
+  session->pause_game_running.store(false, std::memory_order_release);
+  session->title_worker_running.store(false, std::memory_order_release);
+  session->title_stop_requested.store(false, std::memory_order_release);
+  TexelIOSWindowDiagnosticCString(
+      reset_ok ? "xenios_title_stop_complete" : "xenios_title_stop_incomplete",
+      reset_ok ? "XeniOS ResetTitle completed; returning to the Texel library"
+               : "XeniOS title reset did not complete successfully");
+
+  if (reset_ok && !session->detach_requested.load(std::memory_order_acquire)) {
+    session->ios_context.NotifyGameExited();
+  }
+}
+
+static bool xe_texel_start_title_worker(xe_texel_session* session) {
+  if (!session || !session->emulator || session->title_worker_running.load()) return false;
+  if (session->title_worker.joinable()) session->title_worker.join();
+  session->title_stop_requested.store(false, std::memory_order_release);
+  session->title_worker_running.store(true, std::memory_order_release);
+  try {
+    session->title_worker = std::thread(xe_texel_title_worker_main, session);
+    TexelIOSWindowDiagnosticCString("xenios_title_worker_started",
+        "Started the host title monitor and safe-stop worker");
+    return true;
+  } catch (...) {
+    session->title_worker_running.store(false, std::memory_order_release);
+    TexelIOSWindowDiagnosticCString("xenios_title_worker_start_failed",
+        "Could not create the host title monitor thread");
+    return false;
+  }
+}
+
 static bool xe_texel_install_relaunch_callbacks(xe_texel_session* session) {
   if (!session || !session->emulator || !session->display_window) return false;
   session->emulator->set_on_launch_new_title(
@@ -342,6 +480,7 @@ static bool xe_texel_install_relaunch_callbacks(xe_texel_session* session) {
                  : "Could not synchronously detach old presenter");
   });
   session->emulator->on_launch.AddListener([session](uint32_t, const std::string_view) {
+    session->title_launch_generation.fetch_add(1, std::memory_order_acq_rel);
     if (session->detach_requested.load(std::memory_order_acquire)) return;
     auto* graphics = session->emulator->graphics_system();
     auto* presenter = graphics ? graphics->presenter() : nullptr;
@@ -390,6 +529,7 @@ static bool xe_texel_install_relaunch_callbacks(xe_texel_session* session) {
 static void xe_texel_stop_relaunch_worker(xe_texel_session* session) {
   if (!session) return;
   session->detach_requested.store(true, std::memory_order_release);
+  session->title_stop_requested.store(true, std::memory_order_release);
   session->relaunch_worker_stop.store(true, std::memory_order_release);
   {
     std::lock_guard<std::mutex> lock(session->relaunch_mutex);
@@ -806,6 +946,52 @@ extern "C" xe_texel_result xe_texel_session_initialize(
     }
     session->initialized = true;
     xe_texel_install_pause_bridge(session);
+    session->ios_context.set_game_terminate_callback([session]() {
+      if (!session->title_worker_running.load(std::memory_order_acquire)) return false;
+      session->title_stop_requested.store(true, std::memory_order_release);
+      TexelIOSWindowDiagnosticCString("xenios_title_stop_requested",
+          "Native XeniOS menu requested a safe title stop");
+      return true;
+    });
+    session->ios_context.set_game_exited_callback([session]() {
+      if (session->detach_requested.load(std::memory_order_acquire)) return;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter]
+            postNotificationName:@"TexelXeniOSExitToLibrary" object:nil];
+      });
+    });
+    session->ios_context.set_live_settings_apply_callback(
+        [session](const std::function<void()>& apply) {
+          if (!apply) return;
+          if (!session->pause_game_running.load(std::memory_order_acquire) ||
+              !session->pause_queue) {
+            apply();
+            return;
+          }
+          session->ios_context.SetEmulationPaused(
+              xe::ui::IOSWindowedAppContext::EmulationPauseReason::kShaderPreparation, true);
+          dispatch_sync(session->pause_queue, ^{
+            xe_texel_reconcile_pause(session);
+          });
+          apply();
+          session->ios_context.SetEmulationPaused(
+              xe::ui::IOSWindowedAppContext::EmulationPauseReason::kShaderPreparation, false);
+          dispatch_sync(session->pause_queue, ^{
+            xe_texel_reconcile_pause(session);
+          });
+        });
+    session->ios_context.set_emulation_pause_settled_callback(
+        [session](std::function<void()> done) {
+          if (!done) return;
+          if (!session->pause_queue) {
+            dispatch_async(dispatch_get_main_queue(), ^{ done(); });
+            return;
+          }
+          dispatch_async(session->pause_queue, ^{
+            xe_texel_reconcile_pause(session);
+            dispatch_async(dispatch_get_main_queue(), ^{ done(); });
+          });
+        });
     TexelIOSWindowDiagnosticCString("xenios_initialize_complete",
                                      "XeniOS initialization returned success");
     return XE_TEXEL_OK;
@@ -856,7 +1042,12 @@ extern "C" xe_texel_result xe_texel_session_launch_path_for_platform(
       session->pause_game_running.store(false, std::memory_order_release);
     } else {
       const std::string title = std::filesystem::path(game_path).stem().string();
-      xe_texel_touch_host_set_game_title(session->touch_host, title.c_str());
+      xe_texel_touch_host_set_game_title(
+          session->touch_host, title.c_str(), session->emulator->title_id());
+      if (!xe_texel_start_title_worker(session)) {
+        TexelIOSWindowDiagnosticCString("xenios_title_worker_start_failed",
+            "The game launched but its orderly stop monitor could not be started");
+      }
     }
     return XSUCCEEDED(status) ? XE_TEXEL_OK : XE_TEXEL_LAUNCH_FAILED;
   } catch (...) {
@@ -872,6 +1063,14 @@ extern "C" xe_texel_result xe_texel_session_detach_ios_view(
     return XE_TEXEL_INVALID_ARGUMENT;
   }
   xe_texel_stop_relaunch_worker(session);
+  if (session->title_worker.joinable() &&
+      session->title_worker.get_id() != std::this_thread::get_id()) {
+    session->title_worker.join();
+  }
+  session->ios_context.set_game_terminate_callback({});
+  session->ios_context.set_game_exited_callback({});
+  session->ios_context.set_live_settings_apply_callback({});
+  session->ios_context.set_emulation_pause_settled_callback({});
   xe_texel_end_pause_bridge(session);
   if (session->display_window) {
     session->ios_context.CallInUIThreadSynchronous([session]() {
