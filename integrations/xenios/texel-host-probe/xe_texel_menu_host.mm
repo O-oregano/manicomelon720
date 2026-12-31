@@ -60,9 +60,6 @@
   // honestly service yet.
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionAchievements];
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionDisplay];
-  [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionSettings];
-  [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionLiveLog];
-  [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionGraphics];
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionFriends];
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionMicrophone];
 }
