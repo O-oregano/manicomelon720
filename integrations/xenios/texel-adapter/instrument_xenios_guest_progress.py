@@ -16,10 +16,15 @@ MACRO = (
 
 def ensure_diagnostic(path: Path, include_anchor: str) -> None:
     source = path.read_text()
-    if DECL not in source:
+    platform_include = '#include "xenia/base/platform.h"\n'
+    if platform_include not in source:
         if source.count(include_anchor) != 1:
-            raise SystemExit(f"{path}: diagnostic declaration anchor not unique")
-        source = source.replace(include_anchor, include_anchor + "\n" + DECL, 1)
+            raise SystemExit(f"{path}: platform include anchor not unique")
+        source = source.replace(include_anchor, include_anchor + platform_include, 1)
+    if DECL not in source:
+        if source.count(platform_include) != 1:
+            raise SystemExit(f"{path}: platform include anchor not unique for declaration")
+        source = source.replace(platform_include, platform_include + "\n" + DECL, 1)
     if MACRO not in source:
         if source.count(DECL) != 1:
             raise SystemExit(f"{path}: diagnostic declaration count is not one")
@@ -37,6 +42,10 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 
 
 processor = Path("xenios/src/xenia/cpu/processor.cc")
+source = processor.read_text()
+if "#include <atomic>" not in source:
+    source = source.replace("#include <algorithm>\\n", "#include <algorithm>\\n#include <atomic>\\n", 1)
+    processor.write_text(source)
 ensure_diagnostic(processor, '#include "xenia/cpu/processor.h"\n')
 replace_once(
     processor,
