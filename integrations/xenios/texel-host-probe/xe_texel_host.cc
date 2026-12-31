@@ -20,6 +20,7 @@
 #include "xenia/apu/phase/phase_audio_system.h"
 #include "xenia/base/cvar.h"
 #include "xenia/base/threading.h"
+#include "xenia/base/string.h"
 #include "xenia/emulator.h"
 #include "xenia/gpu/metal/metal_graphics_system.h"
 #include "xenia/gpu/metal/metal_command_processor.h"
