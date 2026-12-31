@@ -51,6 +51,20 @@ DECLARE_string(screen_fill_detail);
 DECLARE_bool(present_letterbox);
 DECLARE_bool(metal_presenter_use_metalfx);
 
+// Apply a runtime per-title cvar override through XeniOS's public registry.
+// The OVERRIDE_* macros require generated cv::cv_* symbols, which are not
+// declared by the public DECLARE_* headers used by this host adapter.
+template <typename T>
+static bool xe_texel_set_game_cvar(const char* name, const T& value) {
+  if (!cvar::ConfigVars) return false;
+  const auto it = cvar::ConfigVars->find(name);
+  if (it == cvar::ConfigVars->end()) return false;
+  auto* config_var = dynamic_cast<cvar::ConfigVar<T>*>(it->second);
+  if (!config_var) return false;
+  config_var->SetGameConfigValue(value);
+  return true;
+}
+
 DEFINE_path(storage_root, "", "Root storage path for XeniOS host services", "Storage");
 DEFINE_transient_bool(portable, false, "Use portable storage paths", "General");
 
@@ -976,7 +990,9 @@ extern "C" xe_texel_result xe_texel_session_initialize(
     session->ios_context.set_present_letterbox_getter(
         []() { return cvars::present_letterbox; });
     session->ios_context.set_present_letterbox_setter(
-        [](bool enabled) { OVERRIDE_bool(present_letterbox, enabled); });
+        [](bool enabled) {
+          xe_texel_set_game_cvar<bool>("present_letterbox", enabled);
+        });
     session->ios_context.set_picture_callbacks(
         [session]() {
           xe::ui::IOSWindowedAppContext::Picture picture;
@@ -1006,7 +1022,7 @@ extern "C" xe_texel_result xe_texel_session_initialize(
           return picture;
         },
         [session](const std::string& quality) {
-          OVERRIDE_string(screen_fill_detail, quality);
+          xe_texel_set_game_cvar<std::string>("screen_fill_detail", quality);
           if (session->emulator && session->emulator->patcher()) {
             session->emulator->patcher()->UpdatePictureSize();
           }
