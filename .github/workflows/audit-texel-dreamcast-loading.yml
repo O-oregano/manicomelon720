@@ -1,0 +1,147 @@
+name: Audit Texel Dreamcast loading path
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - audit/texel-dreamcast-loading
+    paths:
+      - ".github/workflows/audit-texel-dreamcast-loading.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: texel-dreamcast-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  inspect-pinned-texel:
+    name: Inspect exact Texel+ build 35 source
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Checkout audit branch
+        uses: actions/checkout@v4
+
+      - name: Download exact Texel+ 1.0.10 build 35 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="$RUNNER_TEMP/texel-plus-1.0.10-build35.zip"
+          curl --fail --location --retry 5 --retry-delay 3 \
+            'https://www.dropbox.com/scl/fi/t6wx0lwsgbx70js371gym/Texel-v1.0.10-plus-35.zip?rlkey=pjvepqln616k512w6itzpmf8d&dl=1' \
+            --output "$ARCHIVE"
+          shasum -a 256 "$ARCHIVE" | tee "$RUNNER_TEMP/texel-source-sha256.txt"
+          mkdir -p "$RUNNER_TEMP/Texel"
+          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/Texel"
+          if ! find "$RUNNER_TEMP/Texel" -type d -name 'Texel.xcodeproj' -print -quit | grep -q .; then
+            while IFS= read -r nested; do
+              unzip -q "$nested" -d "$(dirname "$nested")/nested-source"
+            done < <(find "$RUNNER_TEMP/Texel" -type f -name '*.zip')
+          fi
+          PROJECT="$(find "$RUNNER_TEMP/Texel" -type d -name 'Texel.xcodeproj' -print -quit)"
+          test -n "$PROJECT"
+          TEXEL_ROOT="$(dirname "$PROJECT")"
+          echo "TEXEL_ROOT=$TEXEL_ROOT" >> "$GITHUB_ENV"
+          echo "Exact build35 source extracted at $TEXEL_ROOT"
+
+      - name: Map Dreamcast engine, import, launch, filesystem and runtime boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          root = Path(os.environ["TEXEL_ROOT"])
+          out = Path(os.environ["RUNNER_TEMP"]) / "texel-dreamcast-audit"
+          out.mkdir(parents=True, exist_ok=True)
+          extensions = {".swift", ".h", ".hpp", ".m", ".mm", ".c", ".cc", ".cpp", ".plist", ".json"}
+          files = sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in extensions)
+          patterns = [
+              r"dreamcast", r"flycast", r"libretro", r"retroarch",
+              r"GameLaunch", r"RomIdentifier", r"GameImporter", r"launchGame",
+              r"loadGame", r"startEmulation", r"CoreManager", r"CoreRegistry",
+              r"FileManager", r"FileHandle", r"Data\s*\(\s*contentsOf",
+              r"mappedIfSafe", r"startAccessingSecurityScopedResource",
+              r"stopAccessingSecurityScopedResource", r"NSFileCoordinator",
+              r"URLSession", r"DispatchQueue", r"Task\s*\{",
+              r"MTKView", r"CAMetalLayer", r"AudioUnit", r"AVAudio"
+          ]
+          rx = re.compile("|".join(f"(?:{p})" for p in patterns), re.IGNORECASE)
+          report = [
+              "# Texel+ 1.0.10 build 35 — Dreamcast loading audit",
+              "",
+              f"Source root: {root}",
+              f"Scanned source/config files: {len(files)}",
+              "",
+              "## Files whose names suggest engine/import/launch ownership",
+              ""
+          ]
+          selected = []
+          for p in files:
+              rel = str(p.relative_to(root))
+              if re.search(r"dreamcast|flycast|launch|import|romidentifier|gamesystem|core|emulat", rel, re.I):
+                  selected.append(p)
+                  report.append(f"- {rel}")
+          report += ["", "## Symbol matches with surrounding source context", ""]
+          match_count = 0
+          for p in files:
+              try:
+                  lines = p.read_text(errors="replace").splitlines()
+              except Exception:
+                  continue
+              hits = [i for i, line in enumerate(lines) if rx.search(line)]
+              if not hits:
+                  continue
+              match_count += len(hits)
+              report += [f"### {p.relative_to(root)}", ""]
+              keep = set()
+              for i in hits:
+                  keep.update(range(max(0, i - 7), min(len(lines), i + 9)))
+              last = -2
+              for i in sorted(keep):
+                  if i != last + 1:
+                      report.append("...")
+                  report.append(f"{i+1}: {lines[i]}")
+                  last = i
+              report.append("")
+          report += [
+              "## Full source snapshots for likely launch and engine files",
+              ""
+          ]
+          snapshot_dir = out / "source-snapshots"
+          snapshot_dir.mkdir(exist_ok=True)
+          saved = 0
+          for p in selected:
+              try:
+                  data = p.read_text(errors="replace")
+              except Exception:
+                  continue
+              target = snapshot_dir / (str(p.relative_to(root)).replace("/", "__") + ".txt")
+              target.write_text(data)
+              saved += 1
+              report.append(f"- {target.name} ({len(data.splitlines())} lines)")
+          report += [
+              "",
+              f"Total matching lines: {match_count}",
+              f"Full source snapshots saved: {saved}",
+              "",
+              "This is a static source audit; it does not claim runtime compatibility or game success."
+          ]
+          (out / "audit-report.md").write_text("\n".join(report))
+          print("\n".join(report[:90]))
+          print(f"\nFull report: {out / 'audit-report.md'}")
+          PY
+
+      - name: Upload source audit report and snapshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-dreamcast-loading-source-audit
+          path: |
+            ${{ runner.temp }}/texel-dreamcast-audit
+            ${{ runner.temp }}/texel-source-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
