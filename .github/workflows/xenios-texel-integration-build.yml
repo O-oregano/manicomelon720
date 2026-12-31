@@ -19,6 +19,7 @@ on:
       - audit/xenios-2.4.9-upgrade-candidate
       - feature/texel-xbox-original-xefu-ui
       - feature/texel-xenios-native-menu-host
+      - feature/texel-xenios-menu-complete
       - audit/xenios-link-preflight
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
@@ -38,7 +39,7 @@ permissions:
 jobs:
   build-texel-with-xenios-adapter:
     # Compile on manual dispatch, or on pushes to this isolated feature branch after audits.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/texel-xbox-original-xefu-ui' || github.ref == 'refs/heads/feature/texel-xenios-native-menu-host' || github.ref == 'refs/heads/audit/xenios-link-preflight'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/texel-xbox-original-xefu-ui' || github.ref == 'refs/heads/feature/texel-xenios-native-menu-host' || github.ref == 'refs/heads/feature/texel-xenios-menu-complete' || github.ref == 'refs/heads/audit/xenios-link-preflight'))
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
