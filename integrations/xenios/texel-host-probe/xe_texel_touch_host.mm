@@ -29,7 +29,7 @@ extern "C" void* xe_texel_menu_host_attach(void*, xe::ui::IOSWindowedAppContext*
 extern "C" void xe_texel_menu_host_detach(void*);
 extern "C" void xe_texel_menu_host_show(void*);
 extern "C" void xe_texel_menu_host_hide(void*);
-extern "C" void xe_texel_menu_host_set_title(void*, const char*);
+extern "C" void xe_texel_menu_host_set_title(void*, const char*, uint32_t);
 
 extern "C" bool xe_texel_touch_host_prompt_text(
     void* opaque_host, const char* title, const char* description,
@@ -226,7 +226,15 @@ extern "C" bool xe_texel_touch_host_hide_xbox_menu(void* opaque_host) {
   return true;
 }
 
-extern "C" void xe_texel_touch_host_set_game_title(void* opaque_host, const char* title) {
+extern "C" void xe_texel_touch_host_set_game_title(
+    void* opaque_host, const char* title, uint32_t title_id) {
   auto* host = static_cast<TexelTouchHost*>(opaque_host);
-  if (host && host->menu_host) xe_texel_menu_host_set_title(host->menu_host, title);
+  if (host && host->menu_host) {
+    xe_texel_menu_host_set_title(host->menu_host, title, title_id);
+  }
+}
+
+extern "C" void xe_texel_touch_host_notify_exit_to_library() {
+  [[NSNotificationCenter defaultCenter]
+      postNotificationName:@"TexelXeniOSExitToLibrary" object:nil];
 }
