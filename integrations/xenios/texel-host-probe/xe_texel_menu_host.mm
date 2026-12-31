@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <utility>
 
 #include "xenia/emulator.h"
 #include "xenia/ui/presenter.h"
@@ -15,7 +16,7 @@
 #import "xenia/ui/ios/shared/ios_view_helpers.h"
 #import "xenia/ui/ios/touch/touch_controls_overlay_ios.h"
 
-@interface TexelXeniOSMenuHost : UIViewController <XeniaIOSInGameMenuHost>
+@interface TexelXeniOSMenuHost : UIViewController <XeniaIOSInGameMenuHost, UIAdaptivePresentationControllerDelegate>
 - (instancetype)initWithContext:(xe::ui::IOSWindowedAppContext*)context
                    touchOverlay:(XeniaTouchControlsOverlayView*)touchOverlay;
 - (void)showXboxMenu;
@@ -155,8 +156,19 @@
   } else {
     XEConfigureDestinationPresentation(navigation, self.view, size, YES);
   }
+  navigation.presentationController.delegate = self;
   [presenter presentViewController:navigation animated:YES completion:nil];
   [navigation release];
+}
+
+- (void)modalDidDismiss {
+  modal_presented_ = NO;
+  [touch_overlay_ setGameplayOverlayVisible:YES animated:YES];
+}
+
+- (void)presentationControllerDidDismiss:(UIPresentationController*)presentationController {
+  (void)presentationController;
+  [self modalDidDismiss];
 }
 
 - (void)inGameSettingsTapped {
@@ -174,6 +186,7 @@
                                                   initialSection:XeniaSettingsInitialSectionMain];
   hub.showsCloseButton = YES;
   hub.noGameRunning = NO;
+  hub.dismissalHandler = ^{ [weakSelf modalDidDismiss]; };
   hub.actionHandler = ^(XeniaSettingsHubAction action) {
     switch (action) {
       case XeniaSettingsHubActionEditTouchControls:
@@ -202,6 +215,7 @@
   quick.appContext = context_;
   quick.gameRunning = YES;
   quick.liveOverride = YES;
+  quick.dismissalHandler = ^{ [self modalDidDismiss]; };
   [self presentModalController:quick preferredSize:CGSizeMake(480.0, 560.0) taskSheet:YES];
 }
 
