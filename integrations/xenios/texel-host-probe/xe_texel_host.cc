@@ -34,6 +34,7 @@
 #include "xenia/kernel/xthread.h"
 #include "xenia/kernel/xam/profile_manager.h"
 #include "xenia/kernel/xam/achievement_manager.h"
+#include "xenia/kernel/xam/user_tracker.h"
 #include "xenia/kernel/xam/xam_state.h"
 #include <tuple>
 #include "xenia/ui/ios/launcher/zar_converter.h"
@@ -490,9 +491,15 @@ static bool xe_texel_install_relaunch_callbacks(xe_texel_session* session) {
         detached ? "Detached old presenter on UIKit thread before teardown"
                  : "Could not synchronously detach old presenter");
   });
-  session->emulator->on_launch.AddListener([session](uint32_t, const std::string_view) {
+  session->emulator->on_launch.AddListener(
+      [session](uint32_t title_id, const std::string_view title_name) {
     session->title_launch_generation.fetch_add(1, std::memory_order_acq_rel);
     if (session->detach_requested.load(std::memory_order_acquire)) return;
+    if (session->touch_host) {
+      const std::string display_name = title_name.empty() ? "Xbox" : std::string(title_name);
+      xe_texel_touch_host_set_game_title(
+          session->touch_host, display_name.c_str(), title_id);
+    }
     auto* graphics = session->emulator->graphics_system();
     auto* presenter = graphics ? graphics->presenter() : nullptr;
     if (!presenter) {
