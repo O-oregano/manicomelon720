@@ -9,9 +9,7 @@ struct XeniOSPlayerView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var failure: String?
-    @State private var showingTexelMenu = false
     @State private var showXboxMenuAction: (() -> Void)?
-    @State private var setPausedAction: ((Bool) -> Void)?
 
     var body: some View {
         ZStack {
@@ -21,8 +19,7 @@ struct XeniOSPlayerView: View {
                 requiresXeFu: game.system == .xbox,
                 platformHint: game.system == .xbox ? 1 : (game.system == .xbox360 ? 2 : 0),
                 onFailure: { failure = $0 },
-                onShowXboxMenuReady: { showXboxMenuAction = $0 },
-                onPauseReady: { setPausedAction = $0 }
+                onShowXboxMenuReady: { showXboxMenuAction = $0 }
             )
             .ignoresSafeArea()
 
@@ -57,65 +54,23 @@ struct XeniOSPlayerView: View {
             .padding(.trailing, 14)
         }
         .overlay(alignment: .topLeading) {
-            HStack(spacing: 8) {
-                Button { showingTexelMenu = true } label: {
-                    Label("Texel", systemImage: "square.grid.2x2")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(.black.opacity(0.72), in: Capsule())
-                }
-                Button { showXboxMenuAction?() } label: {
-                    Label("Xbox", systemImage: "pause.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(Color.yellow, in: Capsule())
-                }
+            Button { showXboxMenuAction?() } label: {
+                Label("Menú XeniOS", systemImage: "pause.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Color.yellow, in: Capsule())
             }
+            .accessibilityLabel("Abrir el menú nativo de XeniOS")
             .padding(.top, 12)
             .padding(.leading, 14)
-        }
-        .sheet(isPresented: $showingTexelMenu, onDismiss: {
-            setPausedAction?(false)
-        }) {
-            NavigationStack {
-                List {
-                    Section {
-                        Button {
-                            showingTexelMenu = false
-                        } label: {
-                            Label("Resume", systemImage: "play.fill")
-                        }
-                        Button {
-                            showingTexelMenu = false
-                            showXboxMenuAction?()
-                        } label: {
-                            Label("Xbox menu", systemImage: "gamecontroller")
-                        }
-                    }
-                    Section {
-                        Button(role: .destructive) {
-                            showingTexelMenu = false
-                            dismiss()
-                        } label: {
-                            Label("Return to library", systemImage: "rectangle.portrait.and.arrow.right")
-                        }
-                    }
-                }
-                .navigationTitle("Texel")
-                .navigationBarTitleDisplayMode(.inline)
-            }
-            .presentationDetents([.medium])
-            .presentationDragIndicator(.visible)
-            .onAppear { setPausedAction?(true) }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("TexelXeniOSExitToLibrary"))) { _ in
             dismiss()
         }
         .background(.black)
+        .interactiveDismissDisabled()
     }
 }
 
@@ -126,7 +81,6 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
     let platformHint: UInt8
     let onFailure: (String) -> Void
     let onShowXboxMenuReady: (@escaping () -> Void) -> Void
-    let onPauseReady: (@escaping (Bool) -> Void) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(gameURL: gameURL, requiresXeFu: requiresXeFu, platformHint: platformHint, onFailure: onFailure)
@@ -140,9 +94,6 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
         DispatchQueue.main.async {
             onShowXboxMenuReady { [weak coordinator = context.coordinator] in
                 coordinator?.showXboxMenu()
-            }
-            onPauseReady { [weak coordinator = context.coordinator] paused in
-                coordinator?.setUserPaused(paused)
             }
         }
         controller.onDidAppear = { [weak controller, weak coordinator = context.coordinator] in
@@ -242,10 +193,6 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
 
         func showXboxMenu() {
             core?.showXboxMenu()
-        }
-
-        func setUserPaused(_ paused: Bool) {
-            core?.setUserPaused(paused)
         }
 
         func stop() {
