@@ -21,14 +21,15 @@ def ensure_diagnostic(path: Path, include_anchor: str) -> None:
         if source.count(include_anchor) != 1:
             raise SystemExit(f"{path}: platform include anchor not unique")
         source = source.replace(include_anchor, include_anchor + platform_include, 1)
-    if DECL not in source:
-        if source.count(platform_include) != 1:
-            raise SystemExit(f"{path}: platform include anchor not unique for declaration")
-        source = source.replace(platform_include, platform_include + "\n" + DECL, 1)
-    if MACRO not in source:
-        if source.count(DECL) != 1:
-            raise SystemExit(f"{path}: diagnostic declaration count is not one")
-        source = source.replace(DECL, DECL + "\n" + MACRO, 1)
+    # The earlier Setup-stage adapter inserted this declaration before the
+    # platform header in processor.cc. Relocate the whole guard after the
+    # header so XE_PLATFORM_IOS is defined before it is tested.
+    source = source.replace(DECL + "\n" + MACRO, "")
+    source = source.replace(DECL, "")
+    source = source.replace(MACRO, "")
+    if source.count(platform_include) != 1:
+        raise SystemExit(f"{path}: platform include anchor not unique for declaration")
+    source = source.replace(platform_include, platform_include + "\n" + DECL + "\n" + MACRO, 1)
     path.write_text(source)
 
 
