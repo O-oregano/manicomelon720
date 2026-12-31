@@ -29,6 +29,7 @@
 #include "xenia/ui/presenter.h"
 #include "xenia/kernel/guest_scheduler.h"
 #include "xenia/hid/input_driver.h"
+#include "xenia/hid/input_system.h"
 #include "xenia/hid/touch/touch_hid_ios.h"
 #include "xenia/kernel/kernel_state.h"
 #include "xenia/kernel/xthread.h"
@@ -966,12 +967,12 @@ extern "C" xe_texel_result xe_texel_session_initialize(
     xe_texel_install_pause_bridge(session);
 
     session->ios_context.set_guest_display_refresh_cap_getter(
-        []() { return xe::gpu::IsGuestDisplayRefreshCapped(); });
+        []() { return IsGuestDisplayRefreshCapped(); });
     session->ios_context.set_guest_display_refresh_cap_setter(
-        [](bool capped) { xe::gpu::SetGuestDisplayRefreshCap(capped); });
+        [](bool capped) { SetGuestDisplayRefreshCap(capped); });
     session->ios_context.set_frame_rate_limit_callbacks(
         []() { return uint32_t(cvars::framerate_limit); },
-        [](uint32_t limit) { xe::gpu::SetFramerateLimit(limit); });
+        [](uint32_t limit) { SetFramerateLimit(limit); });
     session->ios_context.set_present_letterbox_getter(
         []() { return cvars::present_letterbox; });
     session->ios_context.set_present_letterbox_setter(
