@@ -111,7 +111,7 @@ else:
     reset_anchor = "  void ResetKeystrokes() override {"
     if source.count(reset_anchor) != 1:
         raise SystemExit("Could not locate ResetKeystrokes to add composite discard forwarding")
-    source = source.replace(reset_anchor, discard_new + "\\n" + reset_anchor, 1)
+    source = source.replace(reset_anchor, discard_new + "\n" + reset_anchor, 1)
 
 touch_path.write_text(source)
 
