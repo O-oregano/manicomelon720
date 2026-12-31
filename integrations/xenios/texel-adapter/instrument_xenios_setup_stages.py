@@ -173,7 +173,7 @@ replace_once(
     return false;
   }''',
     '''  TexelIOSWindowDiagnosticCString("xenios_setup_backend_initialize_begin",
-      use_interpreter_ ? "Interpreter backend initialization" : "Native CPU backend initialization");
+      "CPU backend Initialize entered");
   if (!backend->Initialize(this)) {
     TexelIOSWindowDiagnosticCString("xenios_setup_backend_initialize_failed",
         "CPU backend Initialize returned false");
