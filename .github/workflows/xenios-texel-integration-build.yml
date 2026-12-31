@@ -23,6 +23,7 @@ on:
       - diagnostic/236-baseline-menu-host
       - audit/xenios-link-preflight
       - audit/xenios-2.4.12-integration
+      - feature/xenios-native-menu-lifecycle
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
@@ -41,7 +42,7 @@ permissions:
 jobs:
   build-texel-with-xenios-adapter:
     # Compile on manual dispatch, or on pushes to this isolated feature branch after audits.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/texel-xbox-original-xefu-ui' || github.ref == 'refs/heads/feature/texel-xenios-native-menu-host' || github.ref == 'refs/heads/feature/texel-xenios-menu-complete' || github.ref == 'refs/heads/diagnostic/236-baseline-menu-host' || github.ref == 'refs/heads/audit/xenios-link-preflight' || github.ref == 'refs/heads/audit/xenios-2.4.12-integration'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/texel-xbox-original-xefu-ui' || github.ref == 'refs/heads/feature/texel-xenios-native-menu-host' || github.ref == 'refs/heads/feature/texel-xenios-menu-complete' || github.ref == 'refs/heads/diagnostic/236-baseline-menu-host' || github.ref == 'refs/heads/audit/xenios-link-preflight' || github.ref == 'refs/heads/audit/xenios-2.4.12-integration' || github.ref == 'refs/heads/feature/xenios-native-menu-lifecycle'))
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
