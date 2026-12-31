@@ -1,19 +1,26 @@
 #import <UIKit/UIKit.h>
 
-#include <dispatch/dispatch.h>
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <vector>
 
-#import "xenia/ui/ios/app/ios_in_game_menu_overlay.h"
-#import "xenia/ui/ios/shared/ios_alert_actions.h"
-#import "xenia/ui/ios/touch/touch_controls_overlay_ios.h"
-
+#include "xenia/emulator.h"
+#include "xenia/ui/presenter.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
+#import "xenia/ui/ios/app/ios_in_game_menu_overlay.h"
+#import "xenia/ui/ios/settings/ios_settings_hub_view_controller.h"
+#import "xenia/ui/ios/settings/ios_quick_settings_view_controller.h"
+#import "xenia/ui/ios/settings/ios_log_view_controller.h"
+#import "xenia/ui/ios/shared/ios_view_helpers.h"
+#import "xenia/ui/ios/touch/touch_controls_overlay_ios.h"
 
 @interface TexelXeniOSMenuHost : UIViewController <XeniaIOSInGameMenuHost>
 - (instancetype)initWithContext:(xe::ui::IOSWindowedAppContext*)context
                    touchOverlay:(XeniaTouchControlsOverlayView*)touchOverlay;
 - (void)showXboxMenu;
 - (void)hideXboxMenu;
-- (void)setGameTitle:(NSString*)title;
+- (void)setGameTitle:(NSString*)title titleID:(uint32_t)titleID;
 @end
 
 @implementation TexelXeniOSMenuHost {
@@ -21,6 +28,8 @@
   XeniaTouchControlsOverlayView* touch_overlay_;
   XeniaIOSInGameMenuOverlay* menu_;
   BOOL user_paused_;
+  BOOL modal_presented_;
+  uint32_t title_id_;
 }
 
 - (instancetype)initWithContext:(xe::ui::IOSWindowedAppContext*)context
@@ -52,14 +61,8 @@
   menu_.exitsToDashboard = NO;
   [self.view addSubview:menu_];
 
-  // These pages depend on XeniaViewController-owned services. Keep the native
-  // XeniOS menu's appearance, while disabling actions the Texel host cannot
-  // honestly service yet.
+  // These require online services or achievement callbacks not owned by Texel yet.
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionAchievements];
-  [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionDisplay];
-  [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionSettings];
-  [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionLiveLog];
-  [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionGraphics];
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionFriends];
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionMicrophone];
 }
@@ -74,7 +77,9 @@
     dispatch_async(dispatch_get_main_queue(), ^{ [self showXboxMenu]; });
     return;
   }
+  if (modal_presented_) return;
   self.view.userInteractionEnabled = YES;
+  [touch_overlay_ setGameplayOverlayVisible:NO animated:YES];
   menu_.emulatorPaused = user_paused_;
   [menu_ setOverlayVisible:YES animated:YES completion:nil];
 }
@@ -86,27 +91,26 @@
   }
   [menu_ setOverlayVisible:NO animated:YES completion:nil];
   self.view.userInteractionEnabled = NO;
+  if (!modal_presented_) {
+    [touch_overlay_ setGameplayOverlayVisible:YES animated:YES];
+  }
 }
 
-- (void)setGameTitle:(NSString*)title {
+- (void)setGameTitle:(NSString*)title titleID:(uint32_t)titleID {
   if (![NSThread isMainThread]) {
     NSString* copied = [title copy];
     dispatch_async(dispatch_get_main_queue(), ^{
-      [self setGameTitle:copied];
+      [self setGameTitle:copied titleID:titleID];
       [copied release];
     });
     return;
   }
+  title_id_ = titleID;
+  menu_.titleID = titleID;
   menu_.gameTitle = title.length ? title : @"Xbox";
 }
 
 - (void)hideInGameMenuOverlay {
-  if (user_paused_) {
-    user_paused_ = NO;
-    context_->SetEmulationPaused(
-        xe::ui::IOSWindowedAppContext::EmulationPauseReason::kUser, false);
-  }
-  menu_.emulatorPaused = NO;
   [self hideXboxMenu];
 }
 
@@ -118,27 +122,274 @@
 - (void)inGamePauseTapped {
   user_paused_ = !user_paused_;
   menu_.emulatorPaused = user_paused_;
-  context_->SetEmulationPaused(
-      xe::ui::IOSWindowedAppContext::EmulationPauseReason::kUser, user_paused_);
+  if (context_) {
+    context_->SetEmulationPaused(
+        xe::ui::IOSWindowedAppContext::EmulationPauseReason::kUser, user_paused_);
+  }
 }
 
-- (void)inGameAchievementsTapped {}
-- (void)inGameSettingsTapped {}
-- (void)presentQuickSettings {}
-- (void)inGameLiveLogTapped {}
-- (void)refreshInGameDisplayMenu {
-  [menu_ setDisplayRows:@[]];
+- (void)presentModalController:(UIViewController*)controller
+                 preferredSize:(CGSize)size
+                  taskSheet:(BOOL)taskSheet {
+  if (!controller || modal_presented_) {
+    [controller release];
+    return;
+  }
+  modal_presented_ = YES;
+  [self hideXboxMenu];
+  [touch_overlay_ setGameplayOverlayVisible:NO animated:YES];
+
+  UINavigationController* navigation =
+      [[UINavigationController alloc] initWithRootViewController:controller];
+  [controller release];
+  navigation.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+  UIViewController* presenter = XETopPresenterAbove(self);
+  if (!presenter || !XEPresentationIsIdle(presenter)) {
+    modal_presented_ = NO;
+    [navigation release];
+    [touch_overlay_ setGameplayOverlayVisible:YES animated:YES];
+    return;
+  }
+  if (taskSheet) {
+    XEConfigureTaskSheet(navigation, self.view, size, NO);
+  } else {
+    XEConfigureDestinationPresentation(navigation, self.view, size, YES);
+  }
+  [presenter presentViewController:navigation animated:YES completion:nil];
+  [navigation release];
 }
+
+- (void)inGameSettingsTapped {
+  [self hideInGameMenuOverlay];
+  __block TexelXeniOSMenuHost* weakSelf = self;
+  XeniaSettingsStatusHandler status = ^(NSString* message) {
+    if (message.length) {
+      UIViewController* presenter = XETopPresenterAbove(weakSelf);
+      XEPresentOKAlert(presenter, NSLocalizedString(@"XeniOS", nil), message);
+    }
+  };
+  XeniaSettingsHubViewController* hub =
+      [[XeniaSettingsHubViewController alloc] initWithAppContext:context_
+                                                        onStatus:status
+                                                  initialSection:XeniaSettingsInitialSectionMain];
+  hub.showsCloseButton = YES;
+  hub.noGameRunning = NO;
+  hub.actionHandler = ^(XeniaSettingsHubAction action) {
+    switch (action) {
+      case XeniaSettingsHubActionEditTouchControls:
+        [weakSelf inGameEditControlsTapped];
+        break;
+      case XeniaSettingsHubActionNone:
+        break;
+      default: {
+        UIViewController* presenter = XETopPresenterAbove(weakSelf);
+        XEPresentOKAlert(
+            presenter, NSLocalizedString(@"Texel", nil),
+            NSLocalizedString(@"La biblioteca, importación y almacenamiento se administran desde Texel. Esta acción no se ejecuta dentro de la partida.", nil));
+        break;
+      }
+    }
+  };
+  [self presentModalController:hub preferredSize:CGSizeMake(620.0, 760.0) taskSheet:NO];
+}
+
+- (void)presentQuickSettings {
+  [self hideInGameMenuOverlay];
+  NSString* gameTitle = menu_.gameTitle.length ? menu_.gameTitle : @"Xbox";
+  XeniaIOSQuickSettingsViewController* quick =
+      [[XeniaIOSQuickSettingsViewController alloc] initWithGameTitleID:title_id_
+                                                             gameTitle:gameTitle];
+  quick.appContext = context_;
+  quick.gameRunning = YES;
+  quick.liveOverride = YES;
+  [self presentModalController:quick preferredSize:CGSizeMake(480.0, 560.0) taskSheet:YES];
+}
+
+- (void)inGameLiveLogTapped {
+  [self hideInGameMenuOverlay];
+  XeniaLogViewController* log = [[XeniaLogViewController alloc] init];
+  [self presentModalController:log preferredSize:CGSizeMake(560.0, 620.0) taskSheet:YES];
+}
+
+- (NSArray<XeniaIOSDisplayRow*>*)buildDisplayRows {
+  NSMutableArray<XeniaIOSDisplayRow*>* rows = [NSMutableArray array];
+  if (!context_) return rows;
+
+  auto picture = context_->GetPicture();
+  if (picture.available) {
+    [rows addObject:[XeniaIOSDisplayRow headingWithTitle:NSLocalizedString(@"Picture", nil)]];
+    NSMutableArray<NSString*>* options = [NSMutableArray arrayWithObject:NSLocalizedString(@"Auto", nil)];
+    std::vector<std::string> qualities;
+    qualities.push_back("auto");
+    const char* labels[] = {"High", "Medium", "Original"};
+    const char* values[] = {"high", "medium", "original"};
+    for (int i = 0; i < 3; ++i) {
+      if (picture.levels & (1u << i)) {
+        [options addObject:NSLocalizedString(@(labels[i]), nil)];
+        qualities.emplace_back(values[i]);
+      }
+    }
+    NSInteger selected = 0;
+    if (!picture.chosen_auto) {
+      for (size_t i = 1; i < qualities.size(); ++i) {
+        if ((i - 1) == static_cast<size_t>(picture.level)) selected = static_cast<NSInteger>(i);
+      }
+    }
+    __unsafe_unretained TexelXeniOSMenuHost* unsafeSelf = self;
+    [rows addObject:[XeniaIOSDisplayRow
+        choiceWithTitle:NSLocalizedString(@"Picture Quality", nil)
+                 symbol:@"viewfinder"
+                options:options
+               selected:selected
+                handler:^(NSInteger index) {
+                  if (index >= 0 && index < static_cast<NSInteger>(qualities.size())) {
+                    context_->SetPictureQuality(qualities[static_cast<size_t>(index)]);
+                  }
+                  [unsafeSelf refreshInGameDisplayMenu];
+                }]];
+  }
+
+  if (context_->IsUpscalingAvailable()) {
+    const BOOL temporal = context_->IsTemporalUpscalingAvailable();
+    NSMutableArray<NSString*>* options = [NSMutableArray arrayWithObjects:@"Off", @"MetalFX", nil];
+    if (temporal) [options addObject:NSLocalizedString(@"Temporal", nil)];
+    const int mode = std::clamp(context_->GetUpscalingMode(), 0, static_cast<int>(options.count) - 1);
+    __unsafe_unretained TexelXeniOSMenuHost* unsafeSelf = self;
+    [rows addObject:[XeniaIOSDisplayRow
+        choiceWithTitle:NSLocalizedString(@"Upscaling", nil)
+                 symbol:@"arrow.up.left.and.arrow.down.right"
+                options:options
+               selected:mode
+                handler:^(NSInteger index) {
+                  context_->SetUpscalingMode(static_cast<int>(index));
+                  [unsafeSelf refreshInGameDisplayMenu];
+                }]];
+  }
+
+  [rows addObject:[XeniaIOSDisplayRow headingWithTitle:NSLocalizedString(@"Performance", nil)]];
+  if (context_->IsFrameRateLimitAvailable()) {
+    const uint32_t current = context_->GetFrameRateLimit();
+    const NSInteger maximum = UIScreen.mainScreen.maximumFramesPerSecond ?: 60;
+    NSMutableArray<NSString*>* labels = [NSMutableArray array];
+    std::vector<uint32_t> limits;
+    const uint32_t candidates[] = {0, 120, 60, 30};
+    for (uint32_t limit : candidates) {
+      if (limit && limit > static_cast<uint32_t>(maximum)) continue;
+      limits.push_back(limit);
+      [labels addObject:limit ? [NSString stringWithFormat:@"%u", limit]
+                              : NSLocalizedString(@"Screen", nil)];
+    }
+    NSInteger selected = 0;
+    bool found = false;
+    for (size_t i = 0; i < limits.size(); ++i) {
+      if (limits[i] == current) { selected = static_cast<NSInteger>(i); found = true; break; }
+    }
+    if (!found) {
+      limits.push_back(current);
+      [labels addObject:[NSString stringWithFormat:@"%u", current]];
+      selected = static_cast<NSInteger>(limits.size() - 1);
+    }
+    __unsafe_unretained TexelXeniOSMenuHost* unsafeSelf = self;
+    [rows addObject:[XeniaIOSDisplayRow
+        choiceWithTitle:NSLocalizedString(@"Frame Rate Limit (FPS)", nil)
+                 symbol:@"speedometer"
+                options:labels
+               selected:selected
+                handler:^(NSInteger index) {
+                  if (index >= 0 && index < static_cast<NSInteger>(limits.size())) {
+                    context_->SetFrameRateLimit(limits[static_cast<size_t>(index)]);
+                  }
+                  [unsafeSelf refreshInGameDisplayMenu];
+                }]];
+  }
+
+  const BOOL fpsOn = xe::ui::Presenter::IsFrameRateOverlayOn();
+  __unsafe_unretained TexelXeniOSMenuHost* unsafeSelf = self;
+  [rows addObject:[XeniaIOSDisplayRow
+      switchWithTitle:NSLocalizedString(@"FPS Counter", nil)
+               symbol:@"speedometer"
+             subtitle:nil
+                   on:fpsOn
+              enabled:YES
+              handler:^(BOOL on) {
+                xe::ui::Presenter::SetFrameRateOverlay(on);
+                [unsafeSelf refreshInGameDisplayMenu];
+              }]];
+
+  if (context_->GetPresentLetterbox()) {
+    [rows addObject:[XeniaIOSDisplayRow
+        switchWithTitle:NSLocalizedString(@"Letterbox", nil)
+                 symbol:@"rectangle.center.inset.filled"
+               subtitle:nil
+                     on:YES
+                enabled:YES
+                handler:^(BOOL on) {
+                  context_->SetPresentLetterbox(on);
+                  [unsafeSelf refreshInGameDisplayMenu];
+                }]];
+  } else {
+    [rows addObject:[XeniaIOSDisplayRow
+        switchWithTitle:NSLocalizedString(@"Letterbox", nil)
+                 symbol:@"rectangle.center.inset.filled"
+               subtitle:nil
+                     on:NO
+                enabled:YES
+                handler:^(BOOL on) {
+                  context_->SetPresentLetterbox(on);
+                  [unsafeSelf refreshInGameDisplayMenu];
+                }]];
+  }
+
+  const BOOL capped = context_->GetGuestDisplayRefreshCap();
+  [rows addObject:[XeniaIOSDisplayRow
+      switchWithTitle:NSLocalizedString(@"Emulated Display Uncapped", nil)
+               symbol:@"speedometer"
+             subtitle:nil
+                   on:!capped
+              enabled:YES
+              handler:^(BOOL on) {
+                context_->SetGuestDisplayRefreshCap(!on);
+                [unsafeSelf refreshInGameDisplayMenu];
+              }]];
+
+  if (context_->CanCaptureFrameTrace()) {
+    [rows addObject:[XeniaIOSDisplayRow headingWithTitle:@"GPU Lab"]];
+    [rows addObject:[XeniaIOSDisplayRow
+        actionWithTitle:NSLocalizedString(@"Capture Frame for GPU Lab", nil)
+                 symbol:@"film.stack"
+                enabled:YES
+                handler:^{
+                  const std::string path = context_->CaptureFrameTrace();
+                  UIViewController* presenter = XETopPresenterAbove(unsafeSelf);
+                  XEPresentOKAlert(presenter, NSLocalizedString(@"GPU Lab", nil),
+                      path.empty() ? NSLocalizedString(@"No se pudo capturar el frame.", nil)
+                                   : [NSString stringWithUTF8String:path.c_str()]);
+                }]];
+  }
+  return rows;
+}
+
+- (void)refreshInGameDisplayMenu {
+  [menu_ setDisplayRows:[self buildDisplayRows]];
+}
+
+- (void)inGameAchievementsTapped {
+  UIViewController* presenter = XETopPresenterAbove(self);
+  XEPresentOKAlert(presenter, NSLocalizedString(@"Achievements", nil),
+      NSLocalizedString(@"La lectura de logros requiere conectar el servicio local de logros de XeniOS. Se mantiene desactivada hasta completar esa integración.", nil));
+}
+
 - (void)acceptLiveInvite:(XeniaLiveInvite*)invite { (void)invite; }
 - (void)joinLiveFriend:(XeniaLiveFriend*)peer { (void)peer; }
 
 - (void)exitGameTapped:(UIButton*)sender {
   (void)sender;
   [self hideInGameMenuOverlay];
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [[NSNotificationCenter defaultCenter]
-        postNotificationName:@"TexelXeniOSExitToLibrary" object:nil];
-  });
+  if (!context_ || !context_->TerminateCurrentGame()) {
+    UIViewController* presenter = XETopPresenterAbove(self);
+    XEPresentOKAlert(presenter, NSLocalizedString(@"XeniOS", nil),
+        NSLocalizedString(@"No se pudo iniciar el cierre seguro de la partida.", nil));
+  }
 }
 
 - (void)exitGameToDashboard {
@@ -189,8 +440,9 @@ extern "C" void xe_texel_menu_host_show(void* opaque_host) {
 extern "C" void xe_texel_menu_host_hide(void* opaque_host) {
   [(TexelXeniOSMenuHost*)opaque_host hideXboxMenu];
 }
-extern "C" void xe_texel_menu_host_set_title(void* opaque_host, const char* title) {
+extern "C" void xe_texel_menu_host_set_title(void* opaque_host, const char* title,
+                                               uint32_t title_id) {
   NSString* value = [[NSString alloc] initWithUTF8String:title ? title : "Xbox"];
-  [(TexelXeniOSMenuHost*)opaque_host setGameTitle:value];
+  [(TexelXeniOSMenuHost*)opaque_host setGameTitle:value titleID:title_id];
   [value release];
 }
