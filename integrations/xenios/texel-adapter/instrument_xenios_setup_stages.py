@@ -183,14 +183,33 @@ replace_once(
     "processor initialization failure",
 )
 
+# The same core sources are also used by host-side build tools. Keep diagnostic
+# calls linked only in the iOS framework; host tools compile them as no-ops.
+diag_macro = (
+    "#if !XE_PLATFORM_IOS\n"
+    "#define TexelIOSWindowDiagnosticCString(event, detail) ((void)0)\n"
+    "#endif\n"
+)
+for diagnostic_path in (
+    emulator,
+    Path("xenios/src/xenia/kernel/xam/xam_info.cc"),
+    Path("xenios/src/xenia/kernel/kernel_state.cc"),
+):
+    diagnostic_source = diagnostic_path.read_text()
+    if decl in diagnostic_source and diag_macro not in diagnostic_source:
+        diagnostic_source = diagnostic_source.replace(decl, decl + "\n" + diag_macro, 1)
+        diagnostic_path.write_text(diagnostic_source)
+
 processor = Path("xenios/src/xenia/cpu/processor.cc")
 processor_source = processor.read_text()
 if decl not in processor_source:
-    anchor = '#include "xenia/cpu/processor.h"\n'
-    if processor_source.count(anchor) != 1:
+    include_anchor = '#include "xenia/cpu/processor.h"\n'
+    if processor_source.count(include_anchor) != 1:
         raise SystemExit("Could not locate processor diagnostic declaration anchor")
-    processor_source = processor_source.replace(anchor, anchor + "\n" + decl, 1)
-    processor.write_text(processor_source)
+    processor_source = processor_source.replace(include_anchor, include_anchor + "\n" + decl, 1)
+if diag_macro not in processor_source:
+    processor_source = processor_source.replace(decl, decl + "\n" + diag_macro, 1)
+processor.write_text(processor_source)
 
 replace_once(
     processor,
