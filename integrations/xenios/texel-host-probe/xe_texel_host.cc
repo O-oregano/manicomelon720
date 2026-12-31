@@ -32,7 +32,9 @@
 #include "xenia/kernel/kernel_state.h"
 #include "xenia/kernel/xthread.h"
 #include "xenia/kernel/xam/profile_manager.h"
+#include "xenia/kernel/xam/achievement_manager.h"
 #include "xenia/kernel/xam/xam_state.h"
+#include <tuple>
 #include "xenia/ui/ios/launcher/zar_converter.h"
 #include "xenia/ui/ios/launcher/ios_xefu.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
@@ -1008,6 +1010,70 @@ extern "C" xe_texel_result xe_texel_session_initialize(
       return session->emulator && session->emulator->patcher() &&
              session->emulator->patcher()->UsesExtendedEdram();
     });
+
+    session->ios_context.set_achievements_snapshot_callback(
+        [session](uint32_t user_index, uint32_t title_id) {
+          xe::ui::IOSAchievementsSnapshot snapshot;
+          auto* kernel = session->emulator ? session->emulator->kernel_state() : nullptr;
+          auto* xam_state = kernel ? kernel->xam_state() : nullptr;
+          if (!xam_state || !xam_state->achievement_manager()) return snapshot;
+          auto* profile = xam_state->GetUserProfile(user_index);
+          if (!profile) return snapshot;
+
+          uint32_t resolved_title_id = title_id;
+          if (!resolved_title_id && xam_state->spa_info()) {
+            resolved_title_id = xam_state->spa_info()->title_id();
+          }
+          if (!resolved_title_id) return snapshot;
+
+          snapshot.title_id = resolved_title_id;
+          auto title_info =
+              xam_state->user_tracker()->GetUserTitleInfo(profile->xuid(), resolved_title_id);
+          if (title_info) {
+            snapshot.title_name = xe::to_utf8(title_info->title_name);
+            snapshot.achievements_total = title_info->achievements_count;
+            snapshot.achievements_unlocked = title_info->unlocked_achievements_count;
+            snapshot.gamerscore_total = title_info->gamerscore_amount;
+            snapshot.gamerscore_earned = title_info->title_earned_gamerscore;
+          }
+
+          const auto achievements = xam_state->achievement_manager()->GetTitleAchievements(
+              profile->xuid(), resolved_title_id);
+          snapshot.achievements.reserve(achievements.size());
+          uint32_t computed_unlocked = 0;
+          uint32_t computed_total_score = 0;
+          uint32_t computed_earned_score = 0;
+          for (const auto& achievement : achievements) {
+            xe::ui::IOSAchievementEntry entry;
+            entry.achievement_id = achievement.achievement_id;
+            entry.gamerscore = achievement.gamerscore;
+            entry.flags = achievement.flags;
+            entry.unlocked = achievement.IsUnlocked();
+            entry.unlocked_online = achievement.IsUnlockedOnline();
+            entry.show_unachieved =
+                (achievement.flags & static_cast<uint32_t>(
+                    xe::kernel::xam::AchievementFlags::kShowUnachieved)) != 0;
+            entry.title = xe::to_utf8(achievement.achievement_name);
+            entry.unlocked_description = xe::to_utf8(achievement.unlocked_description);
+            entry.locked_description = xe::to_utf8(achievement.locked_description);
+            const auto icon = xam_state->achievement_manager()->GetAchievementIcon(
+                profile->xuid(), resolved_title_id, achievement.achievement_id);
+            entry.icon_data.assign(icon.begin(), icon.end());
+            computed_total_score += achievement.gamerscore;
+            if (entry.unlocked) {
+              ++computed_unlocked;
+              computed_earned_score += achievement.gamerscore;
+            }
+            snapshot.achievements.push_back(std::move(entry));
+          }
+          if (!snapshot.achievements_total) {
+            snapshot.achievements_total = static_cast<uint32_t>(snapshot.achievements.size());
+          }
+          if (!snapshot.achievements_unlocked) snapshot.achievements_unlocked = computed_unlocked;
+          if (!snapshot.gamerscore_total) snapshot.gamerscore_total = computed_total_score;
+          if (!snapshot.gamerscore_earned) snapshot.gamerscore_earned = computed_earned_score;
+          return snapshot;
+        });
 
     session->ios_context.set_game_terminate_callback([session]() {
       if (!session->title_worker_running.load(std::memory_order_acquire)) return false;
