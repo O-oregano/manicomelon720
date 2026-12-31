@@ -25,6 +25,7 @@ on:
       - audit/xenios-2.4.12-integration
       - feature/xenios-native-menu-lifecycle
       - diagnostic/xbox-original-guest-progress
+      - diagnostic/xbox-original-backend-init
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
@@ -43,7 +44,7 @@ permissions:
 jobs:
   build-texel-with-xenios-adapter:
     # Compile on manual dispatch, or on pushes to this isolated feature branch after audits.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/texel-xbox-original-xefu-ui' || github.ref == 'refs/heads/feature/texel-xenios-native-menu-host' || github.ref == 'refs/heads/feature/texel-xenios-menu-complete' || github.ref == 'refs/heads/diagnostic/236-baseline-menu-host' || github.ref == 'refs/heads/audit/xenios-link-preflight' || github.ref == 'refs/heads/audit/xenios-2.4.12-integration' || github.ref == 'refs/heads/feature/xenios-native-menu-lifecycle' || github.ref == 'refs/heads/diagnostic/xbox-original-guest-progress'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/texel-xbox-original-xefu-ui' || github.ref == 'refs/heads/feature/texel-xenios-native-menu-host' || github.ref == 'refs/heads/feature/texel-xenios-menu-complete' || github.ref == 'refs/heads/diagnostic/236-baseline-menu-host' || github.ref == 'refs/heads/audit/xenios-link-preflight' || github.ref == 'refs/heads/audit/xenios-2.4.12-integration' || github.ref == 'refs/heads/feature/xenios-native-menu-lifecycle' || github.ref == 'refs/heads/diagnostic/xbox-original-guest-progress' || github.ref == 'refs/heads/diagnostic/xbox-original-backend-init'))
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
@@ -145,6 +146,7 @@ jobs:
           python3 integrations/xenios/texel-adapter/apply_xenios_gamecontroller_bridge.py
           python3 integrations/xenios/texel-adapter/apply_xenios_menu_host.py
           python3 integrations/xenios/texel-adapter/instrument_xenios_guest_progress.py
+          python3 integrations/xenios/texel-adapter/instrument_xenios_backend_init.py
           grep -q "xenios_setup_memory_begin" xenios/src/xenia/emulator.cc
           grep -q "xenios_setup_backend_initialize_begin" xenios/src/xenia/cpu/processor.cc
           grep -q "game_controller_->DiscardKeystrokes" xenios/src/xenia/hid/touch/touch_hid_ios.cc
@@ -152,6 +154,11 @@ jobs:
           grep -q "xenios_guest_function_dispatch_sample" xenios/src/xenia/cpu/processor.cc
           grep -q "xenios_guest_scheduler_switch_sample" xenios/src/xenia/kernel/guest_scheduler.cc
           grep -q "xenios_gpu_guest_output_result" xenios/src/xenia/gpu/metal/metal_command_processor.cc
+          grep -q "xenios_a64_code_cache_initialize_failed" xenios/src/xenia/cpu/backend/a64/a64_backend.cc
+          grep -q "xenios_a64_thunk_generation_failed" xenios/src/xenia/cpu/backend/a64/a64_backend.cc
+          grep -q "xenios_ios_jit_prepare_policy" xenios/src/xenia/cpu/backend/jit_memory_ios.cc
+          grep -q "xenios_ios_jit_write_alias_failed" xenios/src/xenia/cpu/backend/jit_memory_ios.cc
+          echo "A64/JIT failure-localization diagnostic anchors verified."
           echo "Adapter patch postconditions verified."
 
       - name: Guard iOS 27-only scene accessory APIs for older SDKs
