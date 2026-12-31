@@ -94,6 +94,25 @@ for old, new in replacements:
     if source.count(old) != 1:
         raise SystemExit(f"Expected exactly one source pattern, found {source.count(old)}: {old[:90]!r}")
     source = source.replace(old, new, 1)
+discard_old = """  void DiscardKeystrokes() override {
+    if (physical_) {
+      physical_->DiscardKeystrokes();
+    }
+  }"""
+discard_new = """  void DiscardKeystrokes() override {
+    if (physical_) physical_->DiscardKeystrokes();
+    if (game_controller_) game_controller_->DiscardKeystrokes();
+  }"""
+if "void DiscardKeystrokes() override" in source:
+    if source.count(discard_old) != 1:
+        raise SystemExit("Expected upstream DiscardKeystrokes implementation exactly once")
+    source = source.replace(discard_old, discard_new, 1)
+else:
+    reset_anchor = "  void ResetKeystrokes() override {"
+    if source.count(reset_anchor) != 1:
+        raise SystemExit("Could not locate ResetKeystrokes to add composite discard forwarding")
+    source = source.replace(reset_anchor, discard_new + "\\n" + reset_anchor, 1)
+
 touch_path.write_text(source)
 
 cmake_path = touch_dir / "CMakeLists.txt"
