@@ -23,6 +23,9 @@
 #include "xenia/emulator.h"
 #include "xenia/gpu/metal/metal_graphics_system.h"
 #include "xenia/gpu/metal/metal_command_processor.h"
+#include "xenia/gpu/gpu_flags.h"
+#include "xenia/patcher/patcher.h"
+#include "xenia/ui/presenter.h"
 #include "xenia/kernel/guest_scheduler.h"
 #include "xenia/hid/input_driver.h"
 #include "xenia/hid/touch/touch_hid_ios.h"
@@ -38,6 +41,10 @@
 
 extern "C" void TexelIOSWindowDiagnosticCString(const char* event,
                                                  const char* detail);
+
+DECLARE_string(screen_fill_detail);
+DECLARE_bool(present_letterbox);
+DECLARE_bool(metal_presenter_use_metalfx);
 
 DEFINE_path(storage_root, "", "Root storage path for XeniOS host services", "Storage");
 DEFINE_transient_bool(portable, false, "Use portable storage paths", "General");
@@ -947,6 +954,61 @@ extern "C" xe_texel_result xe_texel_session_initialize(
     }
     session->initialized = true;
     xe_texel_install_pause_bridge(session);
+
+    session->ios_context.set_guest_display_refresh_cap_getter(
+        []() { return xe::gpu::IsGuestDisplayRefreshCapped(); });
+    session->ios_context.set_guest_display_refresh_cap_setter(
+        [](bool capped) { xe::gpu::SetGuestDisplayRefreshCap(capped); });
+    session->ios_context.set_frame_rate_limit_callbacks(
+        []() { return uint32_t(cvars::framerate_limit); },
+        [](uint32_t limit) { xe::gpu::SetFramerateLimit(limit); });
+    session->ios_context.set_present_letterbox_getter(
+        []() { return cvars::present_letterbox; });
+    session->ios_context.set_present_letterbox_setter(
+        [](bool enabled) { OVERRIDE_bool(present_letterbox, enabled); });
+    session->ios_context.set_picture_callbacks(
+        [session]() {
+          xe::ui::IOSWindowedAppContext::Picture picture;
+          auto* patcher = session->emulator ? session->emulator->patcher() : nullptr;
+          if (!patcher) return picture;
+          const auto state = patcher->Picture();
+          if (!state.setting) return picture;
+          picture.available = true;
+          picture.levels = state.setting->levels;
+          picture.edram = state.setting->edram;
+          picture.metalfx = state.setting->metalfx;
+          std::copy_n(state.setting->pixels, 3, picture.pixels);
+          picture.live = state.live;
+          picture.extended_edram = state.extended_edram;
+          picture.alternative = state.alternative;
+          picture.level = int(state.level);
+          picture.automatic = int(state.automatic);
+          picture.memory_max = int(state.memory_max);
+          picture.why = int(state.why);
+          picture.chosen_auto = cvars::screen_fill_detail == "auto";
+          if (session->emulator->graphics_system()) {
+            std::tie(picture.width, picture.height) =
+                session->emulator->graphics_system()->GetSwapSize();
+            picture.frames_per_second =
+                session->emulator->graphics_system()->GetFramesPerSecond();
+          }
+          return picture;
+        },
+        [session](const std::string& quality) {
+          OVERRIDE_string(screen_fill_detail, quality);
+          if (session->emulator && session->emulator->patcher()) {
+            session->emulator->patcher()->UpdatePictureSize();
+          }
+        });
+    session->ios_context.set_screen_fill_available_callback([session]() {
+      return session->emulator && session->emulator->patcher() &&
+             session->emulator->patcher()->HasFillPatches();
+    });
+    session->ios_context.set_large_guest_frame_callback([session]() {
+      return session->emulator && session->emulator->patcher() &&
+             session->emulator->patcher()->UsesExtendedEdram();
+    });
+
     session->ios_context.set_game_terminate_callback([session]() {
       if (!session->title_worker_running.load(std::memory_order_acquire)) return false;
       session->title_stop_requested.store(true, std::memory_order_release);
