@@ -155,6 +155,34 @@ patches = [
 for old, new, label in patches:
     replace_once(emulator, old, new, label)
 
+replace_once(
+    emulator,
+    '''  if (!memory_->Initialize()) {
+    XELOGE("{}: Cannot initalize memory!", __func__);
+    return X_STATUS_UNSUCCESSFUL;
+  }''',
+    '''  if (!memory_->Initialize()) {
+    TexelIOSWindowDiagnosticCString("xenios_setup_memory_failed", "Memory::Initialize returned false");
+    XELOGE("{}: Cannot initalize memory!", __func__);
+    return X_STATUS_UNSUCCESSFUL;
+  }''',
+    "memory initialization failure",
+)
+
+replace_once(
+    emulator,
+    '''  if (!processor_->Setup(std::move(backend))) {
+    XELOGE("{}: Cannot initalize processor!", __func__);
+    return X_STATUS_UNSUCCESSFUL;
+  }''',
+    '''  if (!processor_->Setup(std::move(backend))) {
+    TexelIOSWindowDiagnosticCString("xenios_setup_processor_failed", "Processor::Setup returned false");
+    XELOGE("{}: Cannot initalize processor!", __func__);
+    return X_STATUS_UNSUCCESSFUL;
+  }''',
+    "processor initialization failure",
+)
+
 processor = Path("xenios/src/xenia/cpu/processor.cc")
 processor_source = processor.read_text()
 if decl not in processor_source:
