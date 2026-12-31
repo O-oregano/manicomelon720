@@ -10,6 +10,7 @@
 #include "xenia/ui/presenter.h"
 #include "xenia/ui/ios/app/windowed_app_context_ios.h"
 #import "xenia/ui/ios/app/ios_in_game_menu_overlay.h"
+#import "xenia/ui/ios/game/ios_achievements_view_controller.h"
 #import "xenia/ui/ios/settings/ios_settings_hub_view_controller.h"
 #import "xenia/ui/ios/settings/ios_quick_settings_view_controller.h"
 #import "xenia/ui/ios/settings/ios_log_view_controller.h"
@@ -63,7 +64,6 @@
   [self.view addSubview:menu_];
 
   // These require online services or achievement callbacks not owned by Texel yet.
-  [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionAchievements];
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionFriends];
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionMicrophone];
 }
@@ -399,9 +399,15 @@
 }
 
 - (void)inGameAchievementsTapped {
-  UIViewController* presenter = XETopPresenterAbove(self);
-  XEPresentOKAlert(presenter, NSLocalizedString(@"Achievements", nil),
-      NSLocalizedString(@"La lectura de logros requiere conectar el servicio local de logros de XeniOS. Se mantiene desactivada hasta completar esa integración.", nil));
+  [self hideInGameMenuOverlay];
+  XeniaAchievementsViewController* achievements =
+      [[XeniaAchievementsViewController alloc] initWithAppContext:context_
+                                                        userIndex:0
+                                                          titleID:title_id_];
+  achievements.dismissalHandler = ^{ [self modalDidDismiss]; };
+  [self presentModalController:achievements
+                 preferredSize:CGSizeMake(560.0, 620.0)
+                     taskSheet:YES];
 }
 
 - (void)acceptLiveInvite:(XeniaLiveInvite*)invite { (void)invite; }
