@@ -239,7 +239,7 @@
     const char* values[] = {"high", "medium", "original"};
     for (int i = 0; i < 3; ++i) {
       if (picture.levels & (1u << i)) {
-        [options addObject:NSLocalizedString(@(labels[i]), nil)];
+        [options addObject:NSLocalizedString([NSString stringWithUTF8String:labels[i]], nil)];
         qualities.emplace_back(values[i]);
       }
     }
@@ -329,30 +329,41 @@
                 xe::ui::Presenter::SetFrameRateOverlay(on);
                 [unsafeSelf refreshInGameDisplayMenu];
               }]];
-
-  if (context_->GetPresentLetterbox()) {
+  if (fpsOn) {
+    using Corner = xe::ui::Presenter::FrameRateOverlayCorner;
+    const std::vector<Corner> corners = {
+        Corner::kTopLeft, Corner::kTopRight, Corner::kBottomLeft, Corner::kBottomRight};
+    const Corner current = xe::ui::Presenter::GetFrameRateOverlayCorner();
+    NSInteger selectedCorner = 0;
+    for (NSInteger i = 0; i < 4; ++i) {
+      if (corners[static_cast<size_t>(i)] == current) selectedCorner = i;
+    }
     [rows addObject:[XeniaIOSDisplayRow
-        switchWithTitle:NSLocalizedString(@"Letterbox", nil)
-                 symbol:@"rectangle.center.inset.filled"
-               subtitle:nil
-                     on:YES
-                enabled:YES
-                handler:^(BOOL on) {
-                  context_->SetPresentLetterbox(on);
-                  [unsafeSelf refreshInGameDisplayMenu];
-                }]];
-  } else {
-    [rows addObject:[XeniaIOSDisplayRow
-        switchWithTitle:NSLocalizedString(@"Letterbox", nil)
-                 symbol:@"rectangle.center.inset.filled"
-               subtitle:nil
-                     on:NO
-                enabled:YES
-                handler:^(BOOL on) {
-                  context_->SetPresentLetterbox(on);
+        choiceWithTitle:NSLocalizedString(@"FPS Counter Position", nil)
+                 symbol:@"rectangle.inset.topleft.filled"
+                options:@[
+                  NSLocalizedString(@"Top Left", nil), NSLocalizedString(@"Top Right", nil),
+                  NSLocalizedString(@"Bottom Left", nil), NSLocalizedString(@"Bottom Right", nil)
+                ]
+               selected:selectedCorner
+                handler:^(NSInteger index) {
+                  if (index >= 0 && index < 4) {
+                    xe::ui::Presenter::SetFrameRateOverlayCorner(corners[static_cast<size_t>(index)]);
+                  }
                   [unsafeSelf refreshInGameDisplayMenu];
                 }]];
   }
+
+  [rows addObject:[XeniaIOSDisplayRow
+      switchWithTitle:NSLocalizedString(@"Letterbox", nil)
+               symbol:@"rectangle.center.inset.filled"
+             subtitle:nil
+                   on:context_->GetPresentLetterbox()
+              enabled:YES
+              handler:^(BOOL on) {
+                context_->SetPresentLetterbox(on);
+                [unsafeSelf refreshInGameDisplayMenu];
+              }]];
 
   const BOOL capped = context_->GetGuestDisplayRefreshCap();
   [rows addObject:[XeniaIOSDisplayRow
