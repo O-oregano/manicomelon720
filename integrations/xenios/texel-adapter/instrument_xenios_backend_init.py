@@ -239,19 +239,18 @@ replace_once(
 )
 replace_once(
     jit,
-    """    XELOGI(
-        "iOS JIT persistent dual-mapping active: execute={:p} write={:p} "
-        "prepared={} identity_checkable={}", """,
-    """    const std::string detail =
+    """    state.identity_checkable = xe::memory::IsSameMemory(write, execute, size);
+    execute_base = execute;""",
+    """    state.identity_checkable = xe::memory::IsSameMemory(write, execute, size);
+    const std::string detail =
         std::string("prepared=") + (prepare ? "1" : "0") +
         " identity_checkable=" + (state.identity_checkable ? "1" : "0") +
         " size=" + std::to_string(size);
     TexelIOSWindowDiagnosticCString("xenios_ios_jit_mapping_active", detail.c_str());
-    XELOGI(
-        "iOS JIT persistent dual-mapping active: execute={:p} write={:p} "
-        "prepared={} identity_checkable={}", """,
+    execute_base = execute;""",
     "JIT mapping active",
 )
+
 replace_once(
     jit,
     """bool IOSJitMemory::Initialize(size_t size, uint8_t*& execute_base,
