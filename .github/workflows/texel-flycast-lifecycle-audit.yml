@@ -1,0 +1,73 @@
+name: Audit exact Texel build35 Flycast lifecycle
+on:
+  push:
+    branches:
+      - audit/texel-flycast-lifecycle
+permissions:
+  contents: read
+  actions: read
+jobs:
+  collect-texel-lifecycle-source:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download exact Texel+ 1.0.10 build35 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/texel" audit-output
+          curl --fail --location --retry 5 --retry-delay 3 \
+            'https://www.dropbox.com/scl/fi/t6wx0lwsgbx70js371gym/Texel-v1.0.10-plus-35.zip?rlkey=pjvepqln616k512w6itzpmf8d&dl=1' \
+            --output "$RUNNER_TEMP/texel-build35.zip"
+          unzip -q "$RUNNER_TEMP/texel-build35.zip" -d "$RUNNER_TEMP/texel"
+          PROJECT="$(find "$RUNNER_TEMP/texel" -type d -name 'Texel.xcodeproj' -print -quit)"
+          if [ -z "$PROJECT" ]; then
+            while IFS= read -r nested; do
+              unzip -q "$nested" -d "$(dirname "$nested")/nested-source"
+            done < <(find "$RUNNER_TEMP/texel" -type f -name '*.zip')
+            PROJECT="$(find "$RUNNER_TEMP/texel" -type d -name 'Texel.xcodeproj' -print -quit)"
+          fi
+          test -n "$PROJECT"
+          echo "TEXEL_ROOT=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
+          echo "Texel root: $(dirname "$PROJECT")"
+      - name: Collect Flycast and player lifecycle source without modifying app code
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, os
+          root = Path(os.environ['TEXEL_ROOT'])
+          out = Path('audit-output')
+          out.mkdir(exist_ok=True)
+          terms = re.compile(r'flycast|dismantleUIViewController|UIViewControllerRepresentable|onDisappear|onAppear|deinit|dismiss\\(|stopEmulation|stopEmulator|stop\\(\\)|destroy\\(\\)|Coordinator', re.I)
+          candidates = []
+          for p in root.rglob('*'):
+              if not p.is_file() or p.suffix.lower() not in {'.swift', '.m', '.mm', '.h', '.hpp', '.cc', '.cpp'}:
+                  continue
+              try:
+                  data = p.read_text(errors='replace')
+              except Exception:
+                  continue
+              hits = [i for i, line in enumerate(data.splitlines(), 1) if terms.search(line)]
+              if hits:
+                  candidates.append((p, hits, data))
+          index = []
+          for p, hits, data in candidates:
+              rel = p.relative_to(root)
+              dest = out / 'sources' / rel
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_text(data)
+              index.append(f'{rel} | {len(data.splitlines())} lines | matching lines: {", ".join(map(str, hits[:80]))}')
+          (out / 'INDEX.txt').write_text('Texel build35 lifecycle audit source collection\\n' + '\\n'.join(index) + '\\n')
+          print(f'Collected {len(candidates)} source files; see audit-output/INDEX.txt')
+          PY
+          grep -R -n -i -E 'flycast|dismantleUIViewController|onDisappear|deinit|dismiss\\(|stopEmulation|stopEmulator' audit-output/sources > audit-output/LIFECYCLE-MATCHES.txt || true
+          test -s audit-output/INDEX.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: texel-build35-flycast-lifecycle-source
+          path: audit-output/
+          if-no-files-found: error
+          retention-days: 7
