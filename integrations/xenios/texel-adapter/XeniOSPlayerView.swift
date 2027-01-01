@@ -10,6 +10,7 @@ struct XeniOSPlayerView: View {
     @Environment(LibraryStore.self) private var library
     @State private var failure: String?
     @State private var showingTexelMenu = false
+    @State private var shouldExitToLibrary = false
     @State private var showXboxMenuAction: (() -> Void)?
     @State private var setPausedAction: ((Bool) -> Void)?
 
@@ -80,6 +81,10 @@ struct XeniOSPlayerView: View {
         }
         .sheet(isPresented: $showingTexelMenu, onDismiss: {
             setPausedAction?(false)
+            if shouldExitToLibrary {
+                shouldExitToLibrary = false
+                onExit()
+            }
         }) {
             NavigationStack {
                 List {
@@ -92,8 +97,9 @@ struct XeniOSPlayerView: View {
                     }
                     Section {
                         Button(role: .destructive) {
+                            // Dismiss the sheet first; then dismiss Texel's full-screen player.
+                            shouldExitToLibrary = true
                             showingTexelMenu = false
-                            onExit()
                         } label: {
                             Label("Return to library", systemImage: "rectangle.portrait.and.arrow.right")
                         }
