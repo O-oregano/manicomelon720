@@ -252,20 +252,12 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
                 XeniOSVideoDiagnostics.append("Swift: player stop skipped; no core session")
                 return
             }
-            // Native destroy performs the checked detach. Do not detach twice.
-            for attempt in 1...2 {
-                do {
-                    try core.destroy()
-                    self.core = nil
-                    started = false
-                    XeniOSVideoDiagnostics.append("Swift: checked session destruction completed on attempt \(attempt)")
-                    return
-                } catch {
-                    XeniOSVideoDiagnostics.append("Swift: checked session destruction attempt \(attempt) failed; native session retained: \(error.localizedDescription)")
-                    videoLogger.error("XeniOS checked session destruction attempt \(attempt) failed: \(error.localizedDescription, privacy: .public)")
-                }
-            }
-            // Keep the core/session reference alive if both checked attempts fail.
+            // The C ABI destroy operation performs its own detach before deleting the session.
+            // Call it once rather than detaching explicitly and then detaching again in destroy.
+            core.destroy()
+            self.core = nil
+            started = false
+            XeniOSVideoDiagnostics.append("Swift: native session destroy requested")
         }
     }
 }
