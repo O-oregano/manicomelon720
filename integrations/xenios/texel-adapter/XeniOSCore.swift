@@ -56,7 +56,7 @@ final class XeniOSCore {
         OpaquePointer?, UnsafePointer<CChar>?, UInt8
     ) -> Int32
     private typealias Detach = @convention(c) (OpaquePointer?) -> Int32
-    private typealias Destroy = @convention(c) (OpaquePointer?) -> Void
+    private typealias Destroy = @convention(c) (OpaquePointer?) -> Int32
     private typealias XeFuReady = @convention(c) () -> UInt8
     private typealias SetXeFuStorageRoot = @convention(c) (UnsafePointer<CChar>?) -> Int32
     private typealias ShowXboxMenu = @convention(c) (OpaquePointer?) -> Int32
@@ -115,7 +115,7 @@ final class XeniOSCore {
             "xe_texel_session_launch_path_for_platform", as: LaunchForPlatform.self
         )
         detachView = try symbol("xe_texel_session_detach_ios_view", as: Detach.self)
-        destroySession = try symbol("xe_texel_session_destroy", as: Destroy.self)
+        destroySession = try symbol("xe_texel_session_destroy_checked", as: Destroy.self)
         xeFuReady = try symbol("xe_texel_xefu_is_ready", as: XeFuReady.self)
         setXeFuStorageRoot = try symbol("xe_texel_xefu_set_storage_root", as: SetXeFuStorageRoot.self)
         showXboxMenuFunction = try symbol("xe_texel_session_show_xbox_menu", as: ShowXboxMenu.self)
@@ -216,9 +216,12 @@ final class XeniOSCore {
     }
 
     /// Explicitly destroy the C++ session before releasing the host view controller.
-    func destroy() {
+    func destroy() throws {
         guard let session else { return }
-        destroySession(session)
+        let result = destroySession(session)
+        guard result == 0 else {
+            throw CoreError.engineFailure("checked session destruction", result)
+        }
         self.session = nil
         attached = false
         initialized = false
