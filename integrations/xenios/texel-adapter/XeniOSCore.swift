@@ -56,7 +56,7 @@ final class XeniOSCore {
         OpaquePointer?, UnsafePointer<CChar>?, UInt8
     ) -> Int32
     private typealias Detach = @convention(c) (OpaquePointer?) -> Int32
-    private typealias Destroy = @convention(c) (OpaquePointer?) -> Int32
+    private typealias Destroy = @convention(c) (OpaquePointer?) -> Void
     private typealias XeFuReady = @convention(c) () -> UInt8
     private typealias SetXeFuStorageRoot = @convention(c) (UnsafePointer<CChar>?) -> Int32
     private typealias ShowXboxMenu = @convention(c) (OpaquePointer?) -> Int32
@@ -216,12 +216,10 @@ final class XeniOSCore {
     }
 
     /// Explicitly destroy the C++ session before releasing the host view controller.
-    func destroy() throws {
+    func destroy() {
         guard let session else { return }
-        let result = destroySession(session)
-        guard result == 0 else {
-            throw CoreError.engineFailure("checked session destruction", result)
-        }
+        // The current C ABI declares destroy as void; it detaches internally and then deletes.
+        destroySession(session)
         self.session = nil
         attached = false
         initialized = false
