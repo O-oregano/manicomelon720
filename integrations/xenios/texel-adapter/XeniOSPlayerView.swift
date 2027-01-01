@@ -6,8 +6,8 @@ import UIKit
 /// into Texel's Documents/Games library by GameImporter.
 struct XeniOSPlayerView: View {
     let game: Game
+    let onExit: () -> Void
     @Environment(LibraryStore.self) private var library
-    @Environment(\.dismiss) private var dismiss
     @State private var failure: String?
     @State private var showingTexelMenu = false
     @State private var showXboxMenuAction: (() -> Void)?
@@ -99,7 +99,7 @@ struct XeniOSPlayerView: View {
                     Section {
                         Button(role: .destructive) {
                             showingTexelMenu = false
-                            dismiss()
+                            onExit()
                         } label: {
                             Label("Return to library", systemImage: "rectangle.portrait.and.arrow.right")
                         }
@@ -111,9 +111,6 @@ struct XeniOSPlayerView: View {
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
             .onAppear { setPausedAction?(true) }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("TexelXeniOSExitToLibrary"))) { _ in
-            dismiss()
         }
         .background(.black)
     }
