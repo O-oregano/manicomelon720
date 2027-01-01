@@ -67,6 +67,7 @@ struct XeniOSPlayerView: View {
             .padding(.leading, 14)
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("TexelXeniOSExitToLibrary"))) { _ in
+            XeniOSVideoDiagnostics.append("Swift: exit-to-library notification received; dismiss requested")
             dismiss()
         }
         .background(.black)
@@ -106,6 +107,7 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
     func updateUIViewController(_ controller: XeniOSHostViewController, context: Context) {}
 
     static func dismantleUIViewController(_ controller: XeniOSHostViewController, coordinator: Coordinator) {
+        XeniOSVideoDiagnostics.append("Swift: XeniOS player representable dismantling")
         coordinator.stop()
         controller.onDidAppear = nil
     }
@@ -198,9 +200,13 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
         func stop() {
             XeniOSVideoDiagnostics.append("Swift: player stop requested")
             XeniOSControllerDiagnostics.shared.stopMonitoring()
-            guard let core else { return }
+            guard let core else {
+                XeniOSVideoDiagnostics.append("Swift: player stop skipped; no core session")
+                return
+            }
             do {
                 try core.stop()
+                XeniOSVideoDiagnostics.append("Swift: C ABI session detach succeeded")
             } catch {
                 XeniOSVideoDiagnostics.append("Swift: session detach failed: \(error.localizedDescription)")
                 videoLogger.error("XeniOS session detach failed: \(error.localizedDescription, privacy: .public)")
@@ -208,6 +214,7 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
             core.destroy()
             self.core = nil
             started = false
+            XeniOSVideoDiagnostics.append("Swift: player stop and core destruction completed")
         }
     }
 }
