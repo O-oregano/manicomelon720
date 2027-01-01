@@ -1,0 +1,316 @@
+audit-output/sources/Texel/Mapping/ControllerGuide.swift:153:        .onDisappear { pad.pop("controller-guide") }
+audit-output/sources/Texel/Mapping/ControllerGuide.swift:870:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Mapping/ControllerGuide.swift:1020:            ControllerGuide3D(profile: profile, selection: $selection, onClose: { dismiss() }, fullScreen: true,
+audit-output/sources/Texel/Mapping/ControllerGuide.swift:1031:                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+audit-output/sources/Texel/Mapping/ControllerGuide.swift:1111:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Mapping/ControllerGuide.swift:1147:            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+audit-output/sources/Texel/Mapping/ControllerGuide.swift:1156:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Mapping/ControllerGuide.swift:1185:                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+audit-output/sources/Texel/Mapping/ControllerGuide.swift:1279:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Mapping/ControllerGuide.swift:1327:            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+audit-output/sources/Texel/Mapping/ControllerButtonsSheet.swift:15:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Mapping/ControllerButtonsSheet.swift:209:                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("controllerButtons.done") }
+audit-output/sources/Texel/Mapping/ControllerButtonsSheet.swift:219:        .onDisappear {
+audit-output/sources/Texel/Mapping/ControllerButtonsSheet.swift:847:        case .back: dismiss()
+audit-output/sources/Texel/Mapping/HotkeyEditor.swift:148:        .onDisappear { pad.pop("hotkey-capture") }
+audit-output/sources/Texel/Mapping/HotkeyEditor.swift:196:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Mapping/HotkeyEditor.swift:217:            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+audit-output/sources/Texel/Design/FilePicker.swift:64:        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+audit-output/sources/Texel/Design/FilePicker.swift:118:        .onDisappear { if isPresented { FilePicker.holdInput(false) } }
+audit-output/sources/Texel/Design/FilePicker.swift:122:/// Presents and dismisses a `UIDocumentPickerViewController` as `isPresented` changes, from the window this view is in.
+audit-output/sources/Texel/Design/FilePicker.swift:232:            if picker.presentingViewController != nil { picker.dismiss(animated: true) }
+audit-output/sources/Texel/Design/FilePicker.swift:265:        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+audit-output/sources/Texel/App/TVProExtras.swift:67:        .flycast: ("reicast_internal_resolution", "2560x1920"),
+audit-output/sources/Texel/Achievements/RetroAchievementsViews.swift:270:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Achievements/RetroAchievementsViews.swift:311:                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+audit-output/sources/Texel/Achievements/RetroAchievementsViews.swift:315:        .onAppear { TexelObjects.shared?.pad.push("achievement-list") { if $0 == .back { dismiss() } } }
+audit-output/sources/Texel/Achievements/RetroAchievementsViews.swift:316:        .onDisappear { TexelObjects.shared?.pad.pop("achievement-list") }
+audit-output/sources/Texel/Emulation/ExitConfirmation.swift:25:    func dismiss() {
+audit-output/sources/Texel/Emulation/ExitConfirmation.swift:43:            guard selection != 0 else { dismiss(); return false }
+audit-output/sources/Texel/Emulation/ExitConfirmation.swift:47:        case .back, .menu: dismiss()
+audit-output/sources/Texel/Emulation/ExitConfirmation.swift:66:                    .onTapGesture { confirmation.dismiss() }
+audit-output/sources/Texel/Emulation/ExitConfirmation.swift:103:               destructive: false, oneLine: oneLine, id: "exit.cancel") { confirmation.dismiss() }
+audit-output/sources/Texel/Emulation/ExitConfirmation.swift:106:                   destructive: false, oneLine: oneLine, id: "exit.save") { confirmation.dismiss(); saveAndExit() }
+audit-output/sources/Texel/Emulation/ExitConfirmation.swift:109:               destructive: true, oneLine: oneLine, id: "exit.confirm") { confirmation.dismiss(); exit() }
+audit-output/sources/Texel/Emulation/EmulatorSession.swift:516:    func dismissScreenEffectSlowdown() {
+audit-output/sources/Texel/Emulation/EmulatorSession.swift:568:            if kind == .flycast {
+audit-output/sources/Texel/Emulation/EmulatorSession.swift:606:            if kind == .flycast { LibretroHost.options.setDreamcastVMUScreen(gamePreferences.showVMUScreen == true) }
+audit-output/sources/Texel/Emulation/EmulatorSession.swift:649:            // Flycast reads its Maple accessories before loading the disc. Other cores
+audit-output/sources/Texel/Emulation/EmulatorSession.swift:652:            if kind == .flycast {
+audit-output/sources/Texel/Emulation/EmulatorSession.swift:683:                core.deinitialize()
+audit-output/sources/Texel/Emulation/EmulatorSession.swift:703:            if kind != .flycast {
+audit-output/sources/Texel/Emulation/EmulatorSession.swift:728:                    core.deinitialize()
+audit-output/sources/Texel/Emulation/EmulatorSession.swift:737:                    core.deinitialize()
+audit-output/sources/Texel/Emulation/EmulatorSession.swift:862:            core.deinitialize()
+audit-output/sources/Texel/Emulation/EmulatorSession.swift:903:                core.deinitialize()
+audit-output/sources/Texel/Emulation/GameSaveFilesView.swift:20:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Emulation/GameSaveFilesView.swift:126:            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+audit-output/sources/Texel/Emulation/GameSaveFilesView.swift:145:            .sheet(item: $export, onDismiss: clearExport) { item in Group { ExportSavePicker(file: item.file) }.texelEnvironment() }
+audit-output/sources/Texel/Emulation/GameSaveFilesView.swift:147:            .sheet(item: $saveState, onDismiss: refresh) { file in Group { OtherEmulatorStateSheet(file: file) }.texelEnvironment() }
+audit-output/sources/Texel/Emulation/GameSaveFilesView.swift:148:            .onDisappear { if export == nil { clearExport() } }
+audit-output/sources/Texel/Emulation/GameSaveFilesView.swift:151:        .onDisappear { pad.pop("save-files") }
+audit-output/sources/Texel/Emulation/GameSaveFilesView.swift:175:        case .back: dismiss()
+audit-output/sources/Texel/Emulation/LibretroHost.swift:45:    var needsFullPath: Bool { self == .flycast || self == .mednafenSaturn || self == .vita || self == .mesen || self == .clownmdemu || self == .pcsx || self == .armsx2 || self == .ppsspp || self == .play || self == .dolphin || self == .azahar }
+audit-output/sources/Texel/Emulation/LibretroHost.swift:61:    var usesReportedAspect: Bool { [.flycast, .mednafenSaturn, .dolphin, .mesen, .mesens, .pcsx, .clownmdemu, .mupen].contains(self) }
+audit-output/sources/Texel/Emulation/LibretroHost.swift:66:        if self == .flycast || self == .armsx2 || self == .mednafenSaturn { return RetroDevice.joypad }
+audit-output/sources/Texel/Emulation/LibretroHost.swift:94:        case .flycast:
+audit-output/sources/Texel/Emulation/LibretroHost.swift:95:            // Texel paces cores by their frame rate, not by blocking on audio. With Flycast's default threaded
+audit-output/sources/Texel/Emulation/LibretroHost.swift:197:    deinit { free(path) }
+audit-output/sources/Texel/Emulation/LibretroHost.swift:252:    deinit {
+audit-output/sources/Texel/Emulation/LibretroHost.swift:392:        case UInt32(RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER) where kind == .flycast:
+audit-output/sources/Texel/Emulation/LibretroHost.swift:393:            // Flycast's iOS build supports GLES only, even if an earlier game loaded MoltenVK.
+audit-output/sources/Texel/Emulation/LibretroHost.swift:416:             13 where kind == .pcsx || kind == .flycast || kind == .mednafenSaturn: // RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE
+audit-output/sources/Texel/Emulation/GameLanguage.swift:87:        // Dreamcast (Flycast): the BIOS language, which multi-language games follow.
+audit-output/sources/Texel/Emulation/GameLanguage.swift:89:            Console(setting: .coreOption("reicast_language", core: .flycast), values: [
+audit-output/sources/Texel/Emulation/LibretroCore.swift:89:        case flycast = "flycast_libretro"
+audit-output/sources/Texel/Emulation/LibretroCore.swift:111:            case .flycast: "TexelDreamcast"
+audit-output/sources/Texel/Emulation/LibretroCore.swift:139:            case .dreamcast: .flycast
+audit-output/sources/Texel/Emulation/LibretroCore.swift:162:    let deinitialize: @convention(c) () -> Void
+audit-output/sources/Texel/Emulation/LibretroCore.swift:242:        deinitialize = try symbol("retro_deinit")
+audit-output/sources/Texel/Emulation/LibretroCore.swift:299:        deinitialize = StillCore.nothing
+audit-output/sources/Texel/Emulation/LibretroCore.swift:339:    deinit {
+audit-output/sources/Texel/Emulation/GamePauseCard.swift:502:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Emulation/GamePauseCard.swift:519:            .toolbar { Button("Done") { dismiss() } }
+audit-output/sources/Texel/Emulation/GamePauseCard.swift:532:            case .back: dismiss()
+audit-output/sources/Texel/Emulation/GamePauseCard.swift:536:        .onDisappear { pad.pop("pause-sound") }
+audit-output/sources/Texel/Emulation/PerformanceProfile.swift:78:        case .flycast: ResolutionSteps(key: "reicast_internal_resolution", performance: "640x480", quality: "1280x960")
+audit-output/sources/Texel/Emulation/GamePreferences.swift:284:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Emulation/GamePreferences.swift:458:            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("preferences.done") } }
+audit-output/sources/Texel/Emulation/GamePreferences.swift:468:        .onDisappear { pad.pop("game-preferences") }
+audit-output/sources/Texel/Emulation/GamePreferences.swift:1139:        case .back: dismiss()
+audit-output/sources/Texel/Emulation/GameSavesView.swift:57:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Emulation/GameSavesView.swift:123:            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+audit-output/sources/Texel/Emulation/GameSavesView.swift:143:            .sheet(isPresented: $showFiles, onDismiss: refresh) { Group { GameSaveFilesView(game: game) }.texelEnvironment() }
+audit-output/sources/Texel/Emulation/GameSavesView.swift:146:        .onDisappear { pad.pop(Self.handlerID) }
+audit-output/sources/Texel/Emulation/GameSavesView.swift:213:        case .close: dismiss()
+audit-output/sources/Texel/Emulation/GameCheats.swift:318:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Emulation/GameCheats.swift:371:            .toolbar { Button("Done") { dismiss() } }
+audit-output/sources/Texel/Emulation/GameCheats.swift:489:        .onDisappear {
+audit-output/sources/Texel/Emulation/GameCheats.swift:632:        case .back: dismiss()
+audit-output/sources/Texel/Emulation/WiiU/WiiUPlayerView.swift:132:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Emulation/WiiU/WiiUPlayerView.swift:318:        .onChange(of: showMenu) { if !showMenu { exitConfirmation.dismiss() } }
+audit-output/sources/Texel/Emulation/WiiU/WiiUPlayerView.swift:319:        .sheet(isPresented: $showPreferences, onDismiss: applyControllerPreference) { Group { GamePreferencesView(game: game) }.texelEnvironment() }
+audit-output/sources/Texel/Emulation/WiiU/WiiUPlayerView.swift:320:        .sheet(isPresented: $showControllerButtons, onDismiss: applyControllerPreference) {
+audit-output/sources/Texel/Emulation/WiiU/WiiUPlayerView.swift:361:        .onDisappear(perform: end)
+audit-output/sources/Texel/Emulation/WiiU/WiiUPlayerView.swift:482:        if exitConfirmation.isShown { exitConfirmation.dismiss(); return }
+audit-output/sources/Texel/Emulation/WiiU/WiiUPlayerView.swift:671:        dismiss()
+audit-output/sources/Texel/Emulation/LinkCablePicker.swift:8:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Emulation/LinkCablePicker.swift:43:            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+audit-output/sources/Texel/Emulation/LinkCablePicker.swift:46:        .onDisappear { pad.pop("link-cable") }
+audit-output/sources/Texel/Emulation/LinkCablePicker.swift:52:        case .back: dismiss()
+audit-output/sources/Texel/Emulation/PS2Web/PS2WebPlayerView.swift:158:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Emulation/PS2Web/PS2WebPlayerView.swift:262:        .onChange(of: showMenu) { if !showMenu { exitConfirmation.dismiss() } }
+audit-output/sources/Texel/Emulation/PS2Web/PS2WebPlayerView.swift:263:        .sheet(isPresented: $showPreferences, onDismiss: applyControllerChoices) { Group { GamePreferencesView(game: game) }.texelEnvironment() }
+audit-output/sources/Texel/Emulation/PS2Web/PS2WebPlayerView.swift:264:        .sheet(isPresented: $showControllerButtons, onDismiss: applyControllerChoices) {
+audit-output/sources/Texel/Emulation/PS2Web/PS2WebPlayerView.swift:279:        .onDisappear(perform: end)
+audit-output/sources/Texel/Emulation/PS2Web/PS2WebPlayerView.swift:383:        if exitConfirmation.isShown { exitConfirmation.dismiss(); return }
+audit-output/sources/Texel/Emulation/PS2Web/PS2WebPlayerView.swift:483:        dismiss()
+audit-output/sources/Texel/Emulation/Switch/SwitchCheats.swift:191:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Emulation/Switch/SwitchCheats.swift:249:                    Button("Done") { dismiss() }
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:165:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:251:                        dismiss()
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:256:                    .init(title: "Back to library") { dismiss() }]
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:263:        actions.append(.init(title: "Back to library") { dismiss() })
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:276:                              .init(title: "Back to library") { dismiss() }])
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:361:        .onDisappear {
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:366:        .onChange(of: session.finished) { if session.finished { dismiss() } }
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:384:        .overlay { ExitConfirmationCard(confirmation: exitConfirmation, gameTitle: game.displayTitle) { session.stop(); dismiss() } }
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:386:            if !showMenu { exitConfirmation.dismiss() }
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:394:        .sheet(isPresented: $showPreferences, onDismiss: {
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:397:        .sheet(isPresented: $showControllerButtons, onDismiss: applyControllerChoices) {
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:442:                    if exitConfirmation.handle(command) { session.stop(); dismiss() }
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:469:        .onDisappear {
+audit-output/sources/Texel/Emulation/Switch/SwitchPlayerView.swift:600:        case .exit: session.stop(); dismiss()
+audit-output/sources/Texel/Emulation/PlayerView.swift:106:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Emulation/PlayerView.swift:629:        .sheet(item: $paywallFeature, onDismiss: {
+audit-output/sources/Texel/Emulation/PlayerView.swift:700:        .onChange(of: showMenu) { if !showMenu { exitConfirmation.dismiss() } }
+audit-output/sources/Texel/Emulation/PlayerView.swift:704:        .sheet(isPresented: $showPreferences, onDismiss: { applyControllerPreference(); applyOptionChanges() }) {
+audit-output/sources/Texel/Emulation/PlayerView.swift:713:        .sheet(isPresented: $showControllerButtons, onDismiss: applyControllerPreference) {
+audit-output/sources/Texel/Emulation/PlayerView.swift:782:        .onDisappear(perform: end)
+audit-output/sources/Texel/Emulation/PlayerView.swift:884:                                           timeOut: { withAnimation { session.dismissScreenEffectSlowdown() } })
+audit-output/sources/Texel/Emulation/PlayerView.swift:1489:        if exitConfirmation.isShown { exitConfirmation.dismiss(); return }
+audit-output/sources/Texel/Emulation/PlayerView.swift:1508:        if exitConfirmation.isShown { exitConfirmation.dismiss() }
+audit-output/sources/Texel/Emulation/PlayerView.swift:1597:        withAnimation { session.dismissScreenEffectSlowdown() }
+audit-output/sources/Texel/Emulation/PlayerView.swift:1937:        dismiss()
+audit-output/sources/Texel/CloudGames/CloudGameStorage.swift:43:    deinit { if scoped { root.stopAccessingSecurityScopedResource() } }
+audit-output/sources/Texel/CloudGames/CloudGamesViews.swift:47:        .sheet(item: $selected, onDismiss: { if let game = cloud.takePlayAfterCard() { app.play(game) } }) { game in
+audit-output/sources/Texel/CloudGames/CloudGamesViews.swift:104:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/CloudGames/CloudGamesViews.swift:121:                    Button("Close") { dismiss() }
+audit-output/sources/Texel/CloudGames/CloudGamesViews.swift:135:                case .back: dismiss()
+audit-output/sources/Texel/CloudGames/CloudGamesViews.swift:140:        .onDisappear { shown = false; pad.pop("cloudGame") }
+audit-output/sources/Texel/CloudGames/CloudGamesViews.swift:244:                // The card's presenter starts the game in its onDismiss, once the card has fully closed.
+audit-output/sources/Texel/CloudGames/CloudGamesViews.swift:246:                dismiss()
+audit-output/sources/Texel/Skins/InGameControls.swift:108:    @State private var editAfterDismiss = false
+audit-output/sources/Texel/Skins/InGameControls.swift:121:            .sheet(isPresented: $presented, onDismiss: {
+audit-output/sources/Texel/Skins/InGameControls.swift:122:                if editAfterDismiss { editAfterDismiss = false; editing = true }
+audit-output/sources/Texel/Skins/InGameControls.swift:146:                                    editAfterDismiss = true
+audit-output/sources/Texel/Skins/InGameControls.swift:245:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Skins/InGameControls.swift:438:                Button("Cancel") { dismiss() }
+audit-output/sources/Texel/Skins/InGameControls.swift:440:                Button("Save") { store.save(draft, for: game, thisGameOnly: false, overlay: true); dismiss() }
+audit-output/sources/Texel/Skins/InGameControls.swift:724:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Skins/InGameControls.swift:869:                    Button("Done") { dismiss() }
+audit-output/sources/Texel/Skins/InGameControls.swift:968:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Skins/InGameControls.swift:1075:                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+audit-output/sources/Texel/Models/KnownIssues.swift:152:    private static let dismissedKey = "knownIssues.dismissed"
+audit-output/sources/Texel/Models/KnownIssues.swift:155:    private(set) var dismissed: Set<String>
+audit-output/sources/Texel/Models/KnownIssues.swift:163:        dismissed = Set(defaults.stringArray(forKey: Self.dismissedKey) ?? [])
+audit-output/sources/Texel/Models/KnownIssues.swift:205:    func isDismissed(_ issue: KnownIssue) -> Bool { dismissed.contains(Self.dismissal(issue)) }
+audit-output/sources/Texel/Models/KnownIssues.swift:207:    func dismiss(_ issue: KnownIssue) {
+audit-output/sources/Texel/Models/KnownIssues.swift:208:        dismissed.insert(Self.dismissal(issue))
+audit-output/sources/Texel/Models/KnownIssues.swift:209:        defaults.set(Array(dismissed), forKey: Self.dismissedKey)
+audit-output/sources/Texel/Models/KnownIssues.swift:214:        !isDismissed(issue) && !(defaults.stringArray(forKey: Self.shownKey) ?? []).contains(shownMark(issue))
+audit-output/sources/Texel/Models/KnownIssues.swift:223:    private func shownMark(_ issue: KnownIssue) -> String { Self.dismissal(issue) + ":" + list.updated }
+audit-output/sources/Texel/Models/KnownIssues.swift:226:    private static func dismissal(_ issue: KnownIssue) -> String { "\(issue.keys.first ?? ""):\(issue.problem.rawValue)" }
+audit-output/sources/Texel/Controller/PadFormNavigator.swift:200:        while let presented = top.presentedViewController, !presented.isBeingDismissed { top = presented }
+audit-output/sources/Texel/Controller/PadFormNavigator.swift:274:            presented.dismiss(animated: true)
+audit-output/sources/Texel/Controller/PadFormNavigator.swift:727:        .onDisappear {
+audit-output/sources/Texel/Controller/MenuAudio.swift:84:    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+audit-output/sources/Texel/News/NewsView.swift:8:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/News/NewsView.swift:37:                        if NewsStore.pushAvailable && !store.notificationsOn && !store.optInDismissed && !store.notificationsDenied {
+audit-output/sources/Texel/News/NewsView.swift:49:                .scrollDismissesKeyboard(.interactively)
+audit-output/sources/Texel/News/NewsView.swift:60:                    Button { dismiss() } label: { Image(systemName: "xmark") }
+audit-output/sources/Texel/News/NewsView.swift:95:        .onDisappear {
+audit-output/sources/Texel/News/NewsView.swift:151:                Button { store.optInDismissed = true } label: {
+audit-output/sources/Texel/News/NewsView.swift:275:        case .back: dismiss()
+audit-output/sources/Texel/News/NewsReplySheet.swift:9:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/News/NewsReplySheet.swift:27:                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+audit-output/sources/Texel/News/NewsReplySheet.swift:29:                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+audit-output/sources/Texel/News/NewsReplySheet.swift:43:        .padNavigatesForms("newsReply") { dismiss() }
+audit-output/sources/Texel/News/NewsReplySheet.swift:140:            Button("Done") { dismiss() }
+audit-output/sources/Texel/Diagnostics/CrashReportViews.swift:129:/// Offered once after Texel closed during a game: send the report, or dismiss it (it stays in Settings).
+audit-output/sources/Texel/Diagnostics/CrashReportViews.swift:178:        reporter.dismissOffer(report.id)
+audit-output/sources/Texel/Diagnostics/CrashReportViews.swift:195:                Button { CrashReporter.shared.dismissOffer(report.id) } label: {
+audit-output/sources/Texel/Diagnostics/CrashReportViews.swift:203:                .accessibilityLabel("Dismiss")
+audit-output/sources/Texel/Diagnostics/CrashReportViews.swift:220:                Button { CrashReporter.shared.dismissOffer(report.id) } label: {
+audit-output/sources/Texel/Diagnostics/CrashReportViews.swift:316:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Diagnostics/CrashReportViews.swift:354:                    dismiss()
+audit-output/sources/Texel/Sync/SyncStorage.swift:52:    deinit { if scoped { parent.stopAccessingSecurityScopedResource() } }
+audit-output/sources/Texel/Sync/SyncEngine.swift:288:    /// and this client compares the revisions under the filenames its own Flycast session opens.
+audit-output/sources/Texel/Sync/SyncCatalog.swift:60:    /// Flycast uses the launch filename for a Dreamcast ELF, which has no disc product number.
+audit-output/sources/Texel/Sync/CloudSyncView.swift:269:        .onDisappear { sync.setDeviceName(deviceName) }
+audit-output/sources/Texel/Sync/CloudSyncView.swift:292:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Sync/CloudSyncView.swift:317:                dismiss()
+audit-output/sources/Texel/Community/ProblemReportView.swift:303:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Community/ProblemReportView.swift:309:                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+audit-output/sources/Texel/Community/ProblemReportView.swift:329:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Community/ProblemReportView.swift:430:                    Button { dismiss() } label: {
+audit-output/sources/Texel/Community/ProblemReportView.swift:621:            Button { dismiss() } label: {
+audit-output/sources/Texel/Community/IdeasView.swift:276:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Community/IdeasView.swift:308:                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+audit-output/sources/Texel/Community/IdeasView.swift:412:            Button { dismiss() } label: {
+audit-output/sources/Texel/Import/SwitchGameInfo.swift:123:    deinit {
+audit-output/sources/Texel/Import/VitaSystemFiles.swift:125:        deinit { scopedURL?.stopAccessingSecurityScopedResource() }
+audit-output/sources/Texel/Import/ArchiveExtractor.swift:84:    deinit { texel_archive_job_end(id) }
+audit-output/sources/Texel/Views/AddGamesView.swift:9:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/AddGamesView.swift:76:            Button("OK") { installProblem = nil; dismiss() }
+audit-output/sources/Texel/Views/AddGamesView.swift:79:            Button("OK") { installNote = nil; dismiss() }
+audit-output/sources/Texel/Views/AddGamesView.swift:87:        .onDisappear { session.cancelScan(); pad.pop("add") }
+audit-output/sources/Texel/Views/AddGamesView.swift:370:                dismiss()
+audit-output/sources/Texel/Views/AddGamesView.swift:377:        dismiss()
+audit-output/sources/Texel/Views/WhatsNewSheet.swift:76:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/WhatsNewSheet.swift:159:                dismiss()
+audit-output/sources/Texel/Views/WhatsNewSheet.swift:188:        .onDisappear { WhatsNew.markShown() }
+audit-output/sources/Texel/Views/WhatsNewSheet.swift:196:                    dismiss()
+audit-output/sources/Texel/Views/WhatsNewSheet.swift:200:        .onDisappear { TexelObjects.shared?.pad.pop("whats-new") }
+audit-output/sources/Texel/Views/GameDetailView.swift:13:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/GameDetailView.swift:162:        .sheet(isPresented: $showSaveFiles, onDismiss: startChosenSave) { Group {
+audit-output/sources/Texel/Views/GameDetailView.swift:194:        .sheet(item: $decryption, onDismiss: {
+audit-output/sources/Texel/Views/GameDetailView.swift:204:        .sheet(item: $n3dsDecryption, onDismiss: {
+audit-output/sources/Texel/Views/GameDetailView.swift:243:                    dismiss()
+audit-output/sources/Texel/Views/GameDetailView.swift:248:                dismiss()
+audit-output/sources/Texel/Views/GameDetailView.swift:267:        .onDisappear { pad.pop("detail") }
+audit-output/sources/Texel/Views/GameDetailView.swift:471:            Button { dismiss() } label: {
+audit-output/sources/Texel/Views/GameDetailView.swift:651:        if combined.id != game.id { dismiss() } else { padFocus = .play }
+audit-output/sources/Texel/Views/GameDetailView.swift:689:                    UserDefaults.standard.set(true, forKey: MisfiledSwitchAddOn.dismissedKey(gameID))
+audit-output/sources/Texel/Views/GameDetailView.swift:706:              !UserDefaults.standard.bool(forKey: MisfiledSwitchAddOn.dismissedKey(game.id)) else { return }
+audit-output/sources/Texel/Views/GameDetailView.swift:732:            dismiss()
+audit-output/sources/Texel/Views/GameDetailView.swift:1072:        case .back: dismiss(); return
+audit-output/sources/Texel/Views/GameDetailView.swift:1131:            UserDefaults.standard.set(true, forKey: MisfiledSwitchAddOn.dismissedKey(gameID))
+audit-output/sources/Texel/Views/GameDetailView.swift:1149:                dismiss()
+audit-output/sources/Texel/Views/GameDetailView.swift:1154:                    dismiss()
+audit-output/sources/Texel/Views/GameDetailView.swift:1159:        case .close: dismiss()
+audit-output/sources/Texel/Views/GameDetailView.swift:1284:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/GameDetailView.swift:1311:            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+audit-output/sources/Texel/Views/GameDetailView.swift:1435:    static func dismissedKey(_ id: UUID) -> String { "switch.misfiledAddOn.dismissed." + id.uuidString }
+audit-output/sources/Texel/Views/OtherEmulatorBackupView.swift:105:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/OtherEmulatorBackupView.swift:128:                                dismiss()
+audit-output/sources/Texel/Views/OtherEmulatorBackupView.swift:180:                    Button(run?.isWorking == true ? "Close" : "Done") { dismiss() }
+audit-output/sources/Texel/Views/OtherEmulatorBackupView.swift:213:            .onDisappear { if let run { BackupImportCenter.shared.screenClosed(run) } }
+audit-output/sources/Texel/Views/CoverPickerSheet.swift:14:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/CoverPickerSheet.swift:82:            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+audit-output/sources/Texel/Views/CoverPickerSheet.swift:100:        .onAppear { pad.push("artwork") { if $0 == .back { dismiss() } } }
+audit-output/sources/Texel/Views/CoverPickerSheet.swift:101:        .onDisappear { pad.pop("artwork") }
+audit-output/sources/Texel/Views/MusicTransportControls.swift:174:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/MusicTransportControls.swift:245:                    Button("Done") { dismiss() }.accessibilityIdentifier("music.providers.close")
+audit-output/sources/Texel/Views/MusicTransportControls.swift:255:        .onDisappear { pad.pop("music-providers") }
+audit-output/sources/Texel/Views/MusicTransportControls.swift:257:            if spotify && old != .connected && new == .connected { dismiss() }
+audit-output/sources/Texel/Views/MusicTransportControls.swift:260:            if !spotify && old != .authorized && new == .authorized { dismiss() }
+audit-output/sources/Texel/Views/MusicTransportControls.swift:295:            dismiss()
+audit-output/sources/Texel/Views/MusicTransportControls.swift:322:        case .back: dismiss()
+audit-output/sources/Texel/Views/CompatibilityCard.swift:145:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/CompatibilityCard.swift:177:                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+audit-output/sources/Texel/Views/CompatibilityCard.swift:188:            .sheet(isPresented: $composing, onDismiss: { dismiss() }) { Group {
+audit-output/sources/Texel/Views/CompatibilityCard.swift:201:        .onDisappear { pad.pop("game-report") }
+audit-output/sources/Texel/Views/CompatibilityCard.swift:213:            if command == .confirm || command == .back { dismiss() }
+audit-output/sources/Texel/Views/CompatibilityCard.swift:218:        case .back: dismiss()
+audit-output/sources/Texel/Views/CompatibilityCard.swift:303:            Button { dismiss() } label: {
+audit-output/sources/Texel/Views/LicensesView.swift:95:        .init(id: "flycast", name: "Flycast", role: "Dreamcast core", license: "GPL-2.0-or-later",
+audit-output/sources/Texel/Views/LicensesView.swift:96:              sourceURL: "https://github.com/flyinghead/flycast", frameworkName: "TexelDreamcast",
+audit-output/sources/Texel/Views/KnownIssueNotice.swift:11:        if let issue = store.issue(for: game, file: library.fileURL(for: game)), !store.isDismissed(issue) {
+audit-output/sources/Texel/Views/KnownIssueNotice.swift:13:                withAnimation(.snappy) { store.dismiss(issue) }
+audit-output/sources/Texel/Views/KnownIssueNotice.swift:25:    let dismiss: () -> Void
+audit-output/sources/Texel/Views/KnownIssueNotice.swift:42:            Button(action: dismiss) {
+audit-output/sources/Texel/Views/SystemFilesView.swift:233:                    // Flycast loads the 128 KB flash image from dc_nvmem.bin inside System/dc/.
+audit-output/sources/Texel/Views/OtherEmulatorStateSheet.swift:7:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/OtherEmulatorStateSheet.swift:78:            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+audit-output/sources/Texel/Views/AppViews.swift:14:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/AppViews.swift:408:            .sheet(isPresented: $showPaywall, onDismiss: { paywallHighlight = nil }) { Group { PaywallView(highlight: paywallHighlight) }.texelEnvironment() }
+audit-output/sources/Texel/Views/AppViews.swift:413:                    dismiss()
+audit-output/sources/Texel/Views/AppViews.swift:434:                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+audit-output/sources/Texel/Views/AppViews.swift:438:        .padNavigatesForms("settings") { dismiss() }
+audit-output/sources/Texel/Views/SendToAppleTVSheet.swift:16:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/SendToAppleTVSheet.swift:107:                    Button("Done") { dismiss() }
+audit-output/sources/Texel/Views/SendToAppleTVSheet.swift:116:            .onDisappear {
+audit-output/sources/Texel/Views/SendToAppleTVSheet.swift:467:            .onDisappear { matchPrompt.answer(false) }
+audit-output/sources/Texel/Views/ContactDeveloper.swift:281:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/ContactDeveloper.swift:295:    func makeCoordinator() -> Coordinator { Coordinator(dismiss: dismiss) }
+audit-output/sources/Texel/Views/ContactDeveloper.swift:298:        let dismiss: DismissAction
+audit-output/sources/Texel/Views/ContactDeveloper.swift:299:        init(dismiss: DismissAction) { self.dismiss = dismiss }
+audit-output/sources/Texel/Views/ContactDeveloper.swift:301:            dismiss()
+audit-output/sources/Texel/Views/GameAddOnsView.swift:76:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/GameAddOnsView.swift:125:                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(job.isRunning) }
+audit-output/sources/Texel/Views/GameAddOnsView.swift:146:        .interactiveDismissDisabled(job.isRunning)
+audit-output/sources/Texel/Views/GameAddOnsView.swift:150:        .onDisappear { pad.pop("add-ons") }
+audit-output/sources/Texel/Views/GameAddOnsView.swift:163:        case .back: dismiss()
+audit-output/sources/Texel/Views/OnboardingView.swift:34:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/OnboardingView.swift:96:        .onDisappear { TexelObjects.shared?.pad.pop("onboarding") }
+audit-output/sources/Texel/Views/OnboardingView.swift:210:        dismiss()
+audit-output/sources/Texel/Views/GameControlsSheet.swift:13:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Views/GameControlsSheet.swift:67:                    Button("Done") { dismiss() }.accessibilityIdentifier("gameControls.done")
+audit-output/sources/Texel/Views/GameControlsSheet.swift:71:            .sheet(isPresented: $showEditor, onDismiss: { dismiss() }) {
+audit-output/sources/Texel/Views/GameControlsSheet.swift:82:        .onDisappear { pad.pop("game-controls") }
+audit-output/sources/Texel/Views/GameControlsSheet.swift:162:        case .back: dismiss()
+audit-output/sources/Texel/Store/PaywallView.swift:7:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Store/PaywallView.swift:116:            Button { dismiss() } label: {
+audit-output/sources/Texel/Store/PaywallView.swift:133:        .onDisappear { pad.pop("paywall") }
+audit-output/sources/Texel/Store/PaywallView.swift:162:        case .back: dismiss()
+audit-output/sources/Texel/Store/PatreonJoinView.swift:9:    @Environment(\.dismiss) private var dismiss
+audit-output/sources/Texel/Store/PatreonJoinView.swift:64:            Button { dismiss() } label: {
+audit-output/sources/Texel/Store/PatreonJoinView.swift:302:            Button { dismiss() } label: {
+audit-output/sources/Cores/include/libretro.h:2229:                                            *   remain valid until retro_deinit() returns
+audit-output/sources/Cores/include/libretro.h:4366: * void retro_deinit(void)
+audit-output/sources/Cores/include/libretro.h:4744:    * right before the video camera driver is deinitialized
+audit-output/sources/Cores/include/libretro.h:4748:   retro_camera_lifetime_status_t deinitialized;
+audit-output/sources/Cores/include/libretro.h:4850:   /** Called when the location service is deinitialized. Set by the core. Optional. */
+audit-output/sources/Cores/include/libretro.h:4851:   retro_location_lifetime_status_t deinitialized;
+audit-output/sources/Cores/include/libretro.h:5019: * Any GL state is lost, and must not be deinitialized explicitly.
+audit-output/sources/Cores/include/libretro.h:5020: * If explicit deinitialization is desired by the libretro core,
+audit-output/sources/Cores/include/libretro.h:5139:   /* OpenGL resources can be deinitialized cleanly at this step.
+audit-output/sources/Cores/include/libretro.h:6104:    *      are valid until retro_deinit() returns
+audit-output/sources/Cores/include/libretro.h:6106:    *      are valid until retro_deinit() returns */
+audit-output/sources/Cores/include/libretro.h:6205:    *     are valid until retro_deinit() returns */
+audit-output/sources/Cores/include/libretro.h:7549: * @see retro_deinit
+audit-output/sources/Cores/include/libretro.h:7554: * Called by the frontend when deinitializing a libretro core.
+audit-output/sources/Cores/include/libretro.h:7576:RETRO_API void retro_deinit(void);
+audit-output/sources/Cores/include/libretro.h:7762: * @note This is called before \c retro_deinit(void).
+audit-output/sources/Cores/include/libretro.h:7765: * @see retro_deinit()
