@@ -63,7 +63,7 @@ replace_once(
 replace_once(
     "Texel/Views/GameLaunch.swift",
     "                } else if game.system == .wiiu {\n                    WiiUPlayerView(game: game)\n",
-    "                } else if game.system == .wiiu {\n                    WiiUPlayerView(game: game)\n                } else if game.system == .xbox || game.system == .xbox360 {\n                    XeniOSPlayerView(game: game)\n"
+    "                } else if game.system == .wiiu {\n                    WiiUPlayerView(game: game)\n                } else if game.system == .xbox || game.system == .xbox360 {\n                    XeniOSPlayerView(game: game, onExit: { playing = nil })\n"
 )
 
 replace_once(
