@@ -1,0 +1,80 @@
+name: Audit Texel build35 launch presentation
+
+on:
+  push:
+    branches:
+      - fix/return-to-texel-from-xenios-checkpoint235
+    paths:
+      - ".github/workflows/audit-texel-return-flow.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Download exact Texel+ 1.0.10 build35 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 --retry-delay 3 \
+            'https://www.dropbox.com/scl/fi/t6wx0lwsgbx70js371gym/Texel-v1.0.10-plus-35.zip?rlkey=pjvepqln616k512w6itzpmf8d&dl=1' \
+            --output "$RUNNER_TEMP/texel-build35.zip"
+          unzip -q "$RUNNER_TEMP/texel-build35.zip" -d "$RUNNER_TEMP/Texel"
+          if ! find "$RUNNER_TEMP/Texel" -type d -name 'Texel.xcodeproj' -print -quit | grep -q .; then
+            while IFS= read -r nested; do
+              unzip -q "$nested" -d "$(dirname "$nested")/nested-source"
+            done < <(find "$RUNNER_TEMP/Texel" -type f -name '*.zip')
+          fi
+          PROJECT="$(find "$RUNNER_TEMP/Texel" -type d -name 'Texel.xcodeproj' -print -quit)"
+          test -n "$PROJECT"
+          echo "TEXEL_ROOT=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
+      - name: Inspect presentation and dismissal ownership
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/texel-return-audit"
+          mkdir -p "$OUT"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path(os.environ["TEXEL_ROOT"])
+          out = Path(os.environ["RUNNER_TEMP"]) / "texel-return-audit"
+          names = {"GameLaunch.swift", "HomeView.swift", "PlayerView.swift",
+                   "GameDetailView.swift", "LibraryStore.swift"}
+          matches = sorted(p for p in (root / "Texel").rglob("*.swift") if p.name in names)
+          report = []
+          for p in matches:
+              text = p.read_text(errors="replace")
+              (out / (p.stem + ".swift")).write_text(text)
+              lines = text.splitlines()
+              keys = ("XeniOSPlayerView", "fullScreenCover", ".sheet", "navigationDestination",
+                      "NavigationStack", "dismiss(", "GameLaunch", "selectedGame",
+                      "showPlayer", "isPlaying", "playGame", "onReceive", "TexelXeniOSExitToLibrary")
+              selected = set()
+              for i, line in enumerate(lines):
+                  if any(k.lower() in line.lower() for k in keys):
+                      selected.update(range(max(0, i-12), min(len(lines), i+18)))
+              report.append(f"===== {p.relative_to(root)} ({len(lines)} lines) =====")
+              last = -2
+              for i in sorted(selected):
+                  if i != last + 1: report.append("...")
+                  report.append(f"{i+1}: {lines[i]}")
+                  last = i
+          if not matches:
+              raise SystemExit("No expected Texel launch/presentation files found")
+          (out / "presentation-audit.txt").write_text("\n".join(report))
+          print("\n".join(report))
+          PY
+      - name: Upload exact source and audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: texel-build35-return-flow-audit
+          path: |
+            ${{ runner.temp }}/texel-return-audit
+            ${{ runner.temp }}/texel-build35.zip
+          if-no-files-found: error
+          retention-days: 7
