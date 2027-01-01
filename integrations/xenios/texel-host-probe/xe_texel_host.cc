@@ -1224,7 +1224,28 @@ extern "C" xe_texel_result xe_texel_session_detach_ios_view(
   xe_texel_stop_relaunch_worker(session);
   if (session->title_worker.joinable() &&
       session->title_worker.get_id() != std::this_thread::get_id()) {
+    const bool wait_on_ui_thread = session->ios_context.IsInUIThread();
+    if (session->title_worker_running.load(std::memory_order_acquire)) {
+      TexelIOSWindowDiagnosticCString(
+          "xenios_title_worker_wait_begin",
+          wait_on_ui_thread
+              ? "Waiting for title worker while servicing queued UIKit callbacks"
+              : "Waiting for title worker from a non-UI thread");
+    }
+    while (session->title_worker_running.load(std::memory_order_acquire)) {
+      // ResetTitle may synchronously request presenter teardown on the UI
+      // thread. Keep servicing XeniOS' UI queue while waiting, just as the
+      // relaunch-worker shutdown path already does, so the worker cannot wait
+      // on a UI thread that is blocked in join().
+      if (session->ios_context.IsInUIThread()) {
+        session->ios_context.ExecutePendingFunctionsFromUIThread();
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     session->title_worker.join();
+    TexelIOSWindowDiagnosticCString(
+        "xenios_title_worker_wait_complete",
+        "Title worker exited and its thread was joined");
   }
   session->ios_context.set_game_terminate_callback({});
   session->ios_context.set_game_exited_callback({});
