@@ -1240,14 +1240,26 @@ extern "C" xe_texel_result xe_texel_session_detach_ios_view(
     session->emulator->Shutdown();
     session->initialized = false;
   }
+  xe_texel_result detach_result = XE_TEXEL_OK;
   if (session->display_window) {
     try {
       if (session->display_window->phase() == xe::ui::Window::Phase::kOpen) {
         session->display_window->RequestClose();
       }
+    } catch (...) {
+      // Do not return here: touch-host and UIKit references must still be detached.
+      detach_result = XE_TEXEL_HOST_VIEW_FAILED;
+      TexelIOSWindowDiagnosticCString(
+          "xenios_window_request_close_failed",
+          "Window close raised an exception; continuing remaining detach cleanup");
+    }
+    try {
       session->display_window.reset();
     } catch (...) {
-      return XE_TEXEL_HOST_VIEW_FAILED;
+      detach_result = XE_TEXEL_HOST_VIEW_FAILED;
+      TexelIOSWindowDiagnosticCString(
+          "xenios_window_release_failed",
+          "Window release raised an exception during detach");
     }
   }
   if (session->touch_host) {
@@ -1256,7 +1268,10 @@ extern "C" xe_texel_result xe_texel_session_detach_ios_view(
   }
   session->ios_context.set_metal_view(nullptr);
   session->ios_context.set_view_controller(nullptr);
-  return XE_TEXEL_OK;
+  TexelIOSWindowDiagnosticCString(
+      detach_result == XE_TEXEL_OK ? "xenios_view_detach_complete" : "xenios_view_detach_completed_with_error",
+      detach_result == XE_TEXEL_OK ? "Native view detach completed" : "Native view detach cleanup completed with a window error");
+  return detach_result;
 }
 
 
@@ -1408,10 +1423,23 @@ extern "C" uint8_t xe_texel_xefu_is_ready(void) {
   }
 }
 
-extern "C" void xe_texel_session_destroy(xe_texel_session* session) {
+extern "C" xe_texel_result xe_texel_session_destroy_checked(
+    xe_texel_session* session) {
   if (!session) {
-    return;
+    return XE_TEXEL_OK;
   }
-  xe_texel_session_detach_ios_view(session);
+  const xe_texel_result detach_result =
+      xe_texel_session_detach_ios_view(session);
+  if (detach_result != XE_TEXEL_OK) {
+    TexelIOSWindowDiagnosticCString(
+        "xenios_session_destroy_refused",
+        "Native session retained because view detachment did not complete cleanly");
+    return detach_result;
+  }
   delete session;
+  return XE_TEXEL_OK;
+}
+
+extern "C" void xe_texel_session_destroy(xe_texel_session* session) {
+  (void)xe_texel_session_destroy_checked(session);
 }
