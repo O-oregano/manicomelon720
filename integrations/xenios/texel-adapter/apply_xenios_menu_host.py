@@ -40,7 +40,7 @@ if header.count(needle) != 1:
     raise SystemExit("Expected isActionEnabled declaration exactly once")
 header = header.replace(
     needle,
-    needle + "\n- (void)setActionEnabled:(BOOL)enabled forAction:(XeniaIOSInGameMenuAction)action;",
+    needle + "\n- (void)setActionEnabled:(BOOL)enabled forAction:(XeniaIOSInGameMenuAction)action;\n- (void)setActionHidden:(BOOL)hidden forAction:(XeniaIOSInGameMenuAction)action;",
     1,
 )
 header_path.write_text(header)
@@ -69,6 +69,15 @@ source = source.replace(
 - (void)setActionEnabled:(BOOL)enabled forAction:(XeniaIOSInGameMenuAction)action {
   UIButton* button = [self buttonForAction:action];
   if (button) button.enabled = enabled;
+}
+
+- (void)setActionHidden:(BOOL)hidden forAction:(XeniaIOSInGameMenuAction)action {
+  UIButton* button = [self buttonForAction:action];
+  if (button) {
+    button.hidden = hidden;
+    [self setNeedsLayout];
+    [self layoutIfNeeded];
+  }
 }
 """,
     1,
