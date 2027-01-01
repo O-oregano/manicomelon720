@@ -27,6 +27,7 @@ on:
       - diagnostic/xbox-original-guest-progress
       - diagnostic/xbox-original-backend-init
       - fix/xenios-remove-live-log
+      - fix/xenios-detach-error-cleanup
     paths:
       - ".github/workflows/xenios-texel-integration-build.yml"
       - "integrations/xenios/texel-adapter/*.swift"
@@ -45,7 +46,7 @@ permissions:
 jobs:
   build-texel-with-xenios-adapter:
     # Compile on manual dispatch, or on pushes to this isolated feature branch after audits.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/texel-xbox-original-xefu-ui' || github.ref == 'refs/heads/feature/texel-xenios-native-menu-host' || github.ref == 'refs/heads/feature/texel-xenios-menu-complete' || github.ref == 'refs/heads/diagnostic/236-baseline-menu-host' || github.ref == 'refs/heads/audit/xenios-link-preflight' || github.ref == 'refs/heads/audit/xenios-2.4.12-integration' || github.ref == 'refs/heads/feature/xenios-native-menu-lifecycle' || github.ref == 'refs/heads/diagnostic/xbox-original-guest-progress' || github.ref == 'refs/heads/diagnostic/xbox-original-backend-init' || github.ref == 'refs/heads/fix/xenios-remove-live-log'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/texel-xbox-original-xefu-ui' || github.ref == 'refs/heads/feature/texel-xenios-native-menu-host' || github.ref == 'refs/heads/feature/texel-xenios-menu-complete' || github.ref == 'refs/heads/diagnostic/236-baseline-menu-host' || github.ref == 'refs/heads/audit/xenios-link-preflight' || github.ref == 'refs/heads/audit/xenios-2.4.12-integration' || github.ref == 'refs/heads/feature/xenios-native-menu-lifecycle' || github.ref == 'refs/heads/diagnostic/xbox-original-guest-progress' || github.ref == 'refs/heads/diagnostic/xbox-original-backend-init' || github.ref == 'refs/heads/fix/xenios-remove-live-log' || github.ref == 'refs/heads/fix/xenios-detach-error-cleanup'))
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
@@ -135,6 +136,18 @@ jobs:
           test "$TAG" = "release-v2.4.12-build-12763"
           python3 -m py_compile integrations/xenios/texel-adapter/*.py integrations/xenios/texel-host-probe/*.py
           echo "Pinned XeniOS source and Python adapter syntax verified."
+
+      - name: Verify checked XeniOS teardown contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'xe_texel_session_destroy_checked' integrations/xenios/texel-host-probe/xe_texel_host.h
+          grep -q 'extern "C" xe_texel_result xe_texel_session_destroy_checked' integrations/xenios/texel-host-probe/xe_texel_host.cc
+          grep -q 'xenios_window_request_close_failed' integrations/xenios/texel-host-probe/xe_texel_host.cc
+          grep -q 'destroy_checked' integrations/xenios/texel-adapter/XeniOSCore.swift
+          grep -q 'guard result == 0' integrations/xenios/texel-adapter/XeniOSCore.swift
+          grep -q 'native session retained' integrations/xenios/texel-adapter/XeniOSPlayerView.swift
+          echo "Checked teardown contract and failure-retention guards verified."
 
       - name: Install on-device XeniOS touch and Bluetooth input diagnostics
         shell: bash
