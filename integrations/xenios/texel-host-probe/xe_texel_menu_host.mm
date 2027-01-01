@@ -417,7 +417,10 @@
 - (void)exitGameTapped:(UIButton*)sender {
   (void)sender;
   [self hideInGameMenuOverlay];
-  if (!context_ || !context_->TerminateCurrentGame()) {
+  const bool accepted = context_ && context_->TerminateCurrentGame();
+  TexelIOSWindowDiagnosticCString(
+      "xenios_menu_exit_request", accepted ? "Safe title stop accepted" : "Safe title stop rejected");
+  if (!accepted) {
     UIViewController* presenter = XETopPresenterAbove(self);
     XEPresentOKAlert(presenter, NSLocalizedString(@"XeniOS", nil),
         NSLocalizedString(@"No se pudo iniciar el cierre seguro de la partida.", nil));
