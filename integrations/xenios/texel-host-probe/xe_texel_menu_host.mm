@@ -16,6 +16,8 @@
 #import "xenia/ui/ios/shared/ios_view_helpers.h"
 #import "xenia/ui/ios/touch/touch_controls_overlay_ios.h"
 
+extern "C" void TexelIOSWindowDiagnosticCString(const char* event, const char* detail);
+
 @interface TexelXeniOSMenuHost : UIViewController <XeniaIOSInGameMenuHost, UIAdaptivePresentationControllerDelegate>
 - (instancetype)initWithContext:(xe::ui::IOSWindowedAppContext*)context
                    touchOverlay:(XeniaTouchControlsOverlayView*)touchOverlay;
