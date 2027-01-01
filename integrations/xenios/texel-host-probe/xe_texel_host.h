@@ -63,6 +63,9 @@ xe_texel_result xe_texel_session_set_user_paused(xe_texel_session* session, uint
 // Call on the UIKit main thread before the host view is removed or released.
 xe_texel_result xe_texel_session_detach_ios_view(xe_texel_session* session);
 
+// Checked destroy only frees the session after view detachment succeeds.
+xe_texel_result xe_texel_session_destroy_checked(xe_texel_session* session);
+// Backward-compatible wrapper; leaves the session allocated if detachment fails.
 void xe_texel_session_destroy(xe_texel_session* session);
 
 // XeFu management for original Xbox compatibility files. The install API reuses
