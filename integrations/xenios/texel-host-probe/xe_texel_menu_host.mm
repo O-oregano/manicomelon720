@@ -13,7 +13,6 @@
 #import "xenia/ui/ios/game/ios_achievements_view_controller.h"
 #import "xenia/ui/ios/settings/ios_settings_hub_view_controller.h"
 #import "xenia/ui/ios/settings/ios_quick_settings_view_controller.h"
-#import "xenia/ui/ios/settings/ios_log_view_controller.h"
 #import "xenia/ui/ios/shared/ios_view_helpers.h"
 #import "xenia/ui/ios/touch/touch_controls_overlay_ios.h"
 
@@ -62,6 +61,10 @@
   menu_.sessionStartDate = [NSDate date];
   menu_.exitsToDashboard = NO;
   [self.view addSubview:menu_];
+
+  // Live Log is removed from Texel's in-game Xbox menu. Opening Xenia's live
+  // log presented another modal over the active title and destabilized sessions.
+  [menu_ setActionHidden:YES forAction:XeniaIOSInGameMenuActionLiveLog];
 
   // These require online services or achievement callbacks not owned by Texel yet.
   [menu_ setActionEnabled:NO forAction:XeniaIOSInGameMenuActionFriends];
@@ -220,9 +223,7 @@
 }
 
 - (void)inGameLiveLogTapped {
-  [self hideInGameMenuOverlay];
-  XeniaLogViewController* log = [[XeniaLogViewController alloc] init];
-  [self presentModalController:log preferredSize:CGSizeMake(560.0, 620.0) taskSheet:YES];
+  // Intentionally disabled in the Texel host. The menu action is hidden.
 }
 
 - (NSArray<XeniaIOSDisplayRow*>*)buildDisplayRows {
