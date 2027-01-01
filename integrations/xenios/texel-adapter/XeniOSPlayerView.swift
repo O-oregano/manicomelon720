@@ -59,7 +59,7 @@ struct XeniOSPlayerView: View {
         .overlay(alignment: .topLeading) {
             HStack(spacing: 8) {
                 Button { showingTexelMenu = true } label: {
-                    Label("Texel", systemImage: "square.grid.2x2")
+                    Label("Pause", systemImage: "pause.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
@@ -67,7 +67,7 @@ struct XeniOSPlayerView: View {
                         .background(.black.opacity(0.72), in: Capsule())
                 }
                 Button { showXboxMenuAction?() } label: {
-                    Label("Xbox", systemImage: "pause.fill")
+                    Label("Home", systemImage: "house.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.black)
                         .padding(.horizontal, 12)
@@ -88,12 +88,6 @@ struct XeniOSPlayerView: View {
                             showingTexelMenu = false
                         } label: {
                             Label("Resume", systemImage: "play.fill")
-                        }
-                        Button {
-                            showingTexelMenu = false
-                            showXboxMenuAction?()
-                        } label: {
-                            Label("Xbox menu", systemImage: "gamecontroller")
                         }
                     }
                     Section {
