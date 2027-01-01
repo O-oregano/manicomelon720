@@ -204,24 +204,21 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
                 XeniOSVideoDiagnostics.append("Swift: player stop skipped; no core session")
                 return
             }
-            do {
-                try core.stop()
-                XeniOSVideoDiagnostics.append("Swift: C ABI session detach succeeded")
-            } catch {
-                XeniOSVideoDiagnostics.append("Swift: session detach failed; checked destroy will retry: \(error.localizedDescription)")
-                videoLogger.error("XeniOS session detach failed: \(error.localizedDescription, privacy: .public)")
+            // destroy() performs the checked native detach before deleting the C++ session.
+            // Calling stop() first would detach the same session twice on every normal exit.
+            for attempt in 1...2 {
+                do {
+                    try core.destroy()
+                    self.core = nil
+                    started = false
+                    XeniOSVideoDiagnostics.append("Swift: checked session destruction completed on attempt \(attempt)")
+                    return
+                } catch {
+                    XeniOSVideoDiagnostics.append("Swift: checked session destruction attempt \(attempt) failed; native session retained: \(error.localizedDescription)")
+                    videoLogger.error("XeniOS checked session destruction attempt \(attempt) failed: \(error.localizedDescription, privacy: .public)")
+                }
             }
-            do {
-                try core.destroy()
-                self.core = nil
-                started = false
-                XeniOSVideoDiagnostics.append("Swift: checked session destruction completed")
-            } catch {
-                // Keep the core/session reference alive rather than discarding a native
-                // session whose workers or UIKit resources may not have detached safely.
-                XeniOSVideoDiagnostics.append("Swift: checked session destruction refused; native session retained: \(error.localizedDescription)")
-                videoLogger.error("XeniOS checked session destruction refused: \(error.localizedDescription, privacy: .public)")
-            }
+            // Keep the core/session reference alive if both checked attempts fail.
         }
     }
 }
