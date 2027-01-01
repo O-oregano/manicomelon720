@@ -242,16 +242,24 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
         func stop() {
             XeniOSVideoDiagnostics.append("Swift: player stop requested")
             XeniOSControllerDiagnostics.shared.stopMonitoring()
-            guard let core else { return }
-            do {
-                try core.stop()
-            } catch {
-                XeniOSVideoDiagnostics.append("Swift: session detach failed: \(error.localizedDescription)")
-                videoLogger.error("XeniOS session detach failed: \(error.localizedDescription, privacy: .public)")
+            guard let core else {
+                XeniOSVideoDiagnostics.append("Swift: player stop skipped; no core session")
+                return
             }
-            core.destroy()
-            self.core = nil
-            started = false
+            // Native destroy performs the checked detach. Do not detach twice.
+            for attempt in 1...2 {
+                do {
+                    try core.destroy()
+                    self.core = nil
+                    started = false
+                    XeniOSVideoDiagnostics.append("Swift: checked session destruction completed on attempt \(attempt)")
+                    return
+                } catch {
+                    XeniOSVideoDiagnostics.append("Swift: checked session destruction attempt \(attempt) failed; native session retained: \(error.localizedDescription)")
+                    videoLogger.error("XeniOS checked session destruction attempt \(attempt) failed: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            // Keep the core/session reference alive if both checked attempts fail.
         }
     }
 }
