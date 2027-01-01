@@ -208,13 +208,20 @@ private struct XeniOSPlayerControllerRepresentable: UIViewControllerRepresentabl
                 try core.stop()
                 XeniOSVideoDiagnostics.append("Swift: C ABI session detach succeeded")
             } catch {
-                XeniOSVideoDiagnostics.append("Swift: session detach failed: \(error.localizedDescription)")
+                XeniOSVideoDiagnostics.append("Swift: session detach failed; checked destroy will retry: \(error.localizedDescription)")
                 videoLogger.error("XeniOS session detach failed: \(error.localizedDescription, privacy: .public)")
             }
-            core.destroy()
-            self.core = nil
-            started = false
-            XeniOSVideoDiagnostics.append("Swift: player stop and core destruction completed")
+            do {
+                try core.destroy()
+                self.core = nil
+                started = false
+                XeniOSVideoDiagnostics.append("Swift: checked session destruction completed")
+            } catch {
+                // Keep the core/session reference alive rather than discarding a native
+                // session whose workers or UIKit resources may not have detached safely.
+                XeniOSVideoDiagnostics.append("Swift: checked session destruction refused; native session retained: \(error.localizedDescription)")
+                videoLogger.error("XeniOS checked session destruction refused: \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 }
