@@ -37,11 +37,15 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re, os
+          import os
           root = Path(os.environ['TEXEL_ROOT'])
           out = Path('audit-output')
           out.mkdir(exist_ok=True)
-          terms = re.compile(r'flycast|dismantleUIViewController|UIViewControllerRepresentable|onDisappear|onAppear|deinit|dismiss\\(|stopEmulation|stopEmulator|stop\\(\\)|destroy\\(\\)|Coordinator', re.I)
+          terms = (
+              'flycast', 'dismantleUIViewController', 'UIViewControllerRepresentable',
+              'onDisappear', 'onAppear', 'deinit', 'dismiss(', 'stopEmulation',
+              'stopEmulator', 'stop()', 'destroy()', 'coordinator'
+          )
           candidates = []
           for p in root.rglob('*'):
               if not p.is_file() or p.suffix.lower() not in {'.swift', '.m', '.mm', '.h', '.hpp', '.cc', '.cpp'}:
@@ -50,7 +54,8 @@ jobs:
                   data = p.read_text(errors='replace')
               except Exception:
                   continue
-              hits = [i for i, line in enumerate(data.splitlines(), 1) if terms.search(line)]
+              hits = [i for i, line in enumerate(data.splitlines(), 1)
+                      if any(term in line.lower() for term in terms)]
               if hits:
                   candidates.append((p, hits, data))
           index = []
@@ -59,11 +64,15 @@ jobs:
               dest = out / 'sources' / rel
               dest.parent.mkdir(parents=True, exist_ok=True)
               dest.write_text(data)
-              index.append(f'{rel} | {len(data.splitlines())} lines | matching lines: {", ".join(map(str, hits[:80]))}')
-          (out / 'INDEX.txt').write_text('Texel build35 lifecycle audit source collection\\n' + '\\n'.join(index) + '\\n')
+              index.append(f'{rel} | {len(data.splitlines())} lines | matching lines: {", ".join(map(str, hits[:120]))}')
+          (out / 'INDEX.txt').write_text(
+              'Texel build35 lifecycle audit source collection\\n' + '\\n'.join(index) + '\\n'
+          )
           print(f'Collected {len(candidates)} source files; see audit-output/INDEX.txt')
+          if not candidates:
+              raise SystemExit('No lifecycle source files matched; refusing to publish an empty audit.')
           PY
-          grep -R -n -i -E 'flycast|dismantleUIViewController|onDisappear|deinit|dismiss\\(|stopEmulation|stopEmulator' audit-output/sources > audit-output/LIFECYCLE-MATCHES.txt || true
+          grep -R -n -i -E 'flycast|dismantleUIViewController|onDisappear|deinit|dismiss|stopEmulation|stopEmulator' audit-output/sources > audit-output/LIFECYCLE-MATCHES.txt || true
           test -s audit-output/INDEX.txt
       - uses: actions/upload-artifact@v4
         with:
