@@ -1108,8 +1108,14 @@ extern "C" xe_texel_result xe_texel_session_initialize(
       return true;
     });
     session->ios_context.set_game_exited_callback([session]() {
-      if (session->detach_requested.load(std::memory_order_acquire)) return;
+      const bool detaching = session->detach_requested.load(std::memory_order_acquire);
+      TexelIOSWindowDiagnosticCString(
+          "xenios_game_exited_callback", detaching ? "Callback suppressed: session detaching"
+                                                   : "Callback accepted; dispatching library return");
+      if (detaching) return;
       dispatch_async(dispatch_get_main_queue(), ^{
+        TexelIOSWindowDiagnosticCString(
+            "xenios_exit_to_library_dispatch", "Posting Texel library return notification");
         xe_texel_touch_host_notify_exit_to_library();
       });
     });
