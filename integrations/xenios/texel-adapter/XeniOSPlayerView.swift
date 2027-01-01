@@ -1,5 +1,6 @@
 import OSLog
 import SwiftUI
+import Combine
 import UIKit
 
 /// Dedicated Texel player for Xbox Original and Xbox 360 titles. The game file has already been copied
@@ -11,6 +12,7 @@ struct XeniOSPlayerView: View {
     @State private var failure: String?
     @State private var showingTexelMenu = false
     @State private var shouldExitToLibrary = false
+    @State private var exitRequested = false
     @State private var showXboxMenuAction: (() -> Void)?
     @State private var setPausedAction: ((Bool) -> Void)?
 
@@ -67,14 +69,6 @@ struct XeniOSPlayerView: View {
                         .padding(.vertical, 9)
                         .background(.black.opacity(0.72), in: Capsule())
                 }
-                Button { showXboxMenuAction?() } label: {
-                    Label("Home", systemImage: "house.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(Color.yellow, in: Capsule())
-                }
             }
             .padding(.top, 12)
             .padding(.leading, 14)
@@ -83,7 +77,10 @@ struct XeniOSPlayerView: View {
             setPausedAction?(false)
             if shouldExitToLibrary {
                 shouldExitToLibrary = false
-                onExit()
+                if !exitRequested {
+                    exitRequested = true
+                    onExit()
+                }
             }
         }) {
             NavigationStack {
@@ -113,6 +110,15 @@ struct XeniOSPlayerView: View {
             .onAppear { setPausedAction?(true) }
         }
         .background(.black)
+        .onReceive(NotificationCenter.default.publisher(
+            for: Notification.Name("TexelXeniOSExitToLibrary")
+        )) { _ in
+            guard !exitRequested else { return }
+            exitRequested = true
+            shouldExitToLibrary = false
+            showingTexelMenu = false
+            onExit()
+        }
     }
 }
 

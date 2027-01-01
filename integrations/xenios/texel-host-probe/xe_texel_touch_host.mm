@@ -82,6 +82,14 @@ extern "C" void* xe_texel_touch_host_attach(
     host->overlay = overlay;
     xe_texel_touch_layout_host_set_overlay(host->layout_host, overlay);
     host->menu_host = xe_texel_menu_host_attach(controller, context, overlay);
+    // Route the existing amber XeniOS touch button to Texel's hosted native menu.
+    if (host->menu_host) {
+      host->overlay.pauseHandler = ^{
+        if (host->menu_host) {
+          xe_texel_menu_host_show(host->menu_host);
+        }
+      };
+    }
     context->set_keyboard_prompt_callback([host](
         const std::string& title, const std::string& description,
         const std::string& default_text, size_t max_length,
@@ -93,6 +101,7 @@ extern "C" void* xe_texel_touch_host_attach(
     return host;
   } catch (...) {
     context->set_keyboard_prompt_callback({});
+    if (host->overlay) host->overlay.pauseHandler = nil;
     if (host->menu_host) xe_texel_menu_host_detach(host->menu_host);
     if (host->layout_host) xe_texel_touch_layout_host_destroy(host->layout_host);
     if (host->overlay) {
@@ -193,6 +202,8 @@ extern "C" void xe_texel_touch_host_detach(
     context->set_keyboard_prompt_callback({});
   }
   if ([NSThread isMainThread]) {
+    // Clear the block before detaching the objects it references.
+    host->overlay.pauseHandler = nil;
     [host->overlay setGameplayOverlayVisible:NO animated:NO];
     [host->overlay removeFromSuperview];
   }

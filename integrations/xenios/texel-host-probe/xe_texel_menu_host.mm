@@ -24,6 +24,7 @@
   XeniaTouchControlsOverlayView* touch_overlay_;
   XeniaIOSInGameMenuOverlay* menu_;
   BOOL user_paused_;
+  BOOL exit_requested_;
 }
 
 - (instancetype)initWithContext:(xe::ui::IOSWindowedAppContext*)context
@@ -187,11 +188,22 @@
 
 - (void)exitGameTapped:(UIButton*)sender {
   (void)sender;
-  [self hideInGameMenuOverlay];
-  dispatch_async(dispatch_get_main_queue(), ^{
+  if (exit_requested_) return;
+  exit_requested_ = YES;
+
+  // Release a user pause, block further menu interaction, and wait for the
+  // native menu animation before SwiftUI dismantles the XeniOS session.
+  if (user_paused_) {
+    user_paused_ = NO;
+    context_->SetEmulationPaused(
+        xe::ui::IOSWindowedAppContext::EmulationPauseReason::kUser, false);
+  }
+  menu_.emulatorPaused = NO;
+  self.view.userInteractionEnabled = NO;
+  [menu_ setOverlayVisible:NO animated:YES completion:^(__unused BOOL finished) {
     [[NSNotificationCenter defaultCenter]
         postNotificationName:@"TexelXeniOSExitToLibrary" object:nil];
-  });
+  }];
 }
 
 - (void)exitGameToDashboard {
